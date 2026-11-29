@@ -12436,6 +12436,8 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     };
     if (APP.selectedSize) cartItem.size = APP.selectedSize;
     if (APP.selectedColor) cartItem.color = APP.selectedColor;
+    if (APP.selectedRam) cartItem.ram = APP.selectedRam;
+    if (APP.selectedStorage) cartItem.storage = APP.selectedStorage;
     this.addCartFull(cartItem);
     this.toast('✓ تمت الإضافة' + (APP.selectedSize ? ' (مقاس ' + APP.selectedSize + ')' : ''));
     if(window.APP.closeDetailsNew)window.APP.closeDetailsNew();
@@ -12445,7 +12447,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
   addCartFull:function(item){
     var ex = null;
     var _cn = function(c){ return c ? (typeof c === 'object' ? (c.name || c.hex || '') : String(c)) : ''; };
-    this.cart.forEach(function(i){ if(String(i.id)===String(item.id) && String(i.size||'')===String(item.size||'') && _cn(i.color)===_cn(item.color)) ex = i; });
+    this.cart.forEach(function(i){ if(String(i.id)===String(item.id) && String(i.size||'')===String(item.size||'') && _cn(i.color)===_cn(item.color) && String(i.ram||'')===String(item.ram||'') && String(i.storage||'')===String(item.storage||'')) ex = i; });
     if(ex) ex.qty += item.qty;
     else {
       var _prod = APP.getProduct(item.id);
@@ -12482,6 +12484,8 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     };
     if (APP.selectedSize) cartItem.size = APP.selectedSize;
     if (APP.selectedColor) cartItem.color = APP.selectedColor;
+    if (APP.selectedRam) cartItem.ram = APP.selectedRam;
+    if (APP.selectedStorage) cartItem.storage = APP.selectedStorage;
     this.addCartFull(cartItem);
     this.goTab('cart');
   },
@@ -12603,10 +12607,11 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     this.saveCart();this.updateCartB();this.renderCart();
   },
   
-  chCartQtyFull:function(id, d, size, color){
+  chCartQtyFull:function(id, d, size, color, ram, storage){
     for(var i=0;i<this.cart.length;i++){
       var item = this.cart[i];
-      if(String(item.id)===String(id) && (item.size||'')===(size||'') && (item.color||'')===(color||'')){
+      var _ic = item.color ? (typeof item.color==='object' ? (item.color.name||item.color.hex||'') : String(item.color)) : '';
+      if(String(item.id)===String(id) && (item.size||'')===(size||'') && _ic===(color||'') && (item.ram||'')===(ram||'') && (item.storage||'')===(storage||'')){
         item.qty += d;
         if(item.qty < 1) this.cart.splice(i, 1);
         break;
@@ -12675,9 +12680,11 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       if(!p)return'';
       var specsHtml = '';
       if (i.size) specsHtml += '<span style="display:inline-block; padding:2px 8px; background:rgba(197,160,89,0.15); border:1px solid #C5A059; border-radius:6px; color:#C5A059; font-size:10px; font-weight:800; margin-right:4px;">📏 ' + esc(i.size) + '</span>';
+if (i.ram) specsHtml += '<span style="display:inline-block; padding:2px 8px; background:rgba(59,130,246,0.15); border:1px solid #3b82f6; border-radius:6px; color:#3b82f6; font-size:10px; font-weight:800; margin-right:4px;">🧠 ' + esc(i.ram) + '</span>';
+if (i.storage) specsHtml += '<span style="display:inline-block; padding:2px 8px; background:rgba(16,185,129,0.15); border:1px solid #10b981; border-radius:6px; color:#10b981; font-size:10px; font-weight:800; margin-right:4px;">💾 ' + esc(i.storage) + '</span>';
       if (i.color) { var _cdisp = (typeof i.color === 'object' && i.color) ? (i.color.name || i.color.hex || '') : i.color; specsHtml += '<span style="display:inline-block; padding:2px 8px; background:rgba(168,85,247,0.15); border:1px solid #a855f7; border-radius:6px; color:#a855f7; font-size:10px; font-weight:800; margin-right:4px;">🎨 ' + esc(_cdisp) + '</span>'; }
       
-      return '<div class="ci"><div class="ci-i"><img src="'+esc(p.img||'')+'"><div class="cr" onclick="APP.removeCartFull(\''+esc(p.id)+'\',\''+(i.size||'')+'\',\''+(i.color||'')+'\')"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="ci-inf"><div class="ci-n">'+esc(p.name)+'</div>' + (specsHtml ? '<div style="margin:4px 0;">' + specsHtml + '</div>' : '') + '<div class="ci-p">'+esc(p.price)+' ر.س</div><div class="qty"><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',-1,\''+(i.size||'')+'\',\''+(i.color||'')+'\')">−</button><span class="qn">'+i.qty+'</span><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',1,\''+(i.size||'')+'\',\''+(i.color||'')+'\')">+</button></div></div></div>';
+      return '<div class="ci"><div class="ci-i"><img src="'+esc(p.img||'')+'"><div class="cr" onclick="APP.removeCartFull(\''+esc(p.id)+'\',\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="ci-inf"><div class="ci-n">'+esc(p.name)+'</div>' + (specsHtml ? '<div style="margin:4px 0;">' + specsHtml + '</div>' : '') + '<div class="ci-p">'+esc(p.price)+' ر.س</div><div class="qty"><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',-1,\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')">−</button><span class="qn">'+i.qty+'</span><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',1,\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')">+</button></div></div></div>';
     }).join('');
 html+='<div class="tb">'+cp+'<div class="tr"><span><span data-i18n="cart.subtotal" data-i18n-ar="المجموع">المجموع</span></span><span>'+sub+' ر.س</span></div><div class="tr"><span><span data-i18n="cart.shipping" data-i18n-ar="الشحن">الشحن</span></span><span>'+(shipF===0?'مجاني':shipF+' ر.س')+'</span></div><div class="tf"><span><span data-i18n="cart.total" data-i18n-ar="الإجمالي">الإجمالي</span></span><span>'+total+' ر.س</span></div></div><button class="btn-p" style="margin-top:16px;" onclick="APP.goCheckout()"><span data-i18n="cart.checkout" data-i18n-ar="إتمام الشراء">إتمام الشراء</span></button>';
     html+=(window.__v336RenderSuggested?window.__v336RenderSuggested():'');
@@ -23967,6 +23974,8 @@ if (window.APP.products && window.APP.products.length) {
     this.currentQty = 1;
     this.selectedSize = null;
     this.selectedColor = null;
+    this.selectedRam = null;
+    this.selectedStorage = null;
 
     // إخفاء كل الشاشات وإظهار صفحة التفاصيل
     document.querySelectorAll(".screen").forEach(function(s) { s.classList.remove("active"); });
@@ -24174,6 +24183,52 @@ if (window.APP.products && window.APP.products.length) {
       }
       } catch(e) { console.warn('[SIZES] Error:', e.message); }
     }
+
+    // ═══ ذاكرة وسعة التخزين (RAM/ROM) ═══
+    (function() {
+      var ramSection = document.getElementById('det-new-ram-section');
+      var ramContainer = document.getElementById('det-new-ram');
+      var storageSection = document.getElementById('det-new-storage-section');
+      var storageContainer = document.getElementById('det-new-storage');
+      var rams = (p.ramOptions || p.ram || []).slice();
+      var storages = (p.storageOptions || p.storage || []).slice();
+      if (ramSection && ramContainer) {
+        if (rams.length > 0) {
+          ramSection.style.display = 'block';
+          ramContainer.innerHTML = '';
+          rams.forEach(function(v, i) {
+            var div = document.createElement('div');
+            div.className = 'chz-det-size-option' + (i === 0 ? ' selected' : '');
+            div.textContent = v;
+            div.onclick = function() {
+              ramContainer.querySelectorAll('.chz-det-size-option').forEach(function(o){ o.classList.remove('selected'); });
+              this.classList.add('selected');
+              window.APP.selectedRam = v;
+            };
+            if (i === 0) window.APP.selectedRam = v;
+            ramContainer.appendChild(div);
+          });
+        } else { ramSection.style.display = 'none'; }
+      }
+      if (storageSection && storageContainer) {
+        if (storages.length > 0) {
+          storageSection.style.display = 'block';
+          storageContainer.innerHTML = '';
+          storages.forEach(function(v, i) {
+            var div = document.createElement('div');
+            div.className = 'chz-det-size-option' + (i === 0 ? ' selected' : '');
+            div.textContent = v;
+            div.onclick = function() {
+              storageContainer.querySelectorAll('.chz-det-size-option').forEach(function(o){ o.classList.remove('selected'); });
+              this.classList.add('selected');
+              window.APP.selectedStorage = v;
+            };
+            if (i === 0) window.APP.selectedStorage = v;
+            storageContainer.appendChild(div);
+          });
+        } else { storageSection.style.display = 'none'; }
+      }
+    })();
 
     // ═══ البوكسات + طريقة البيع ═══
     var boxSection = document.getElementById('det-new-boxes-section');
@@ -25003,6 +25058,16 @@ html[data-theme="light"] #sc-details-new .chz-det-actions {
     <div id="det-new-sizes-section" style="display:none;">
       <div class="chz-det-section-title">📏 اختر المقاس</div>
       <div class="chz-det-sizes" id="det-new-sizes"></div>
+    </div>
+
+    <div id="det-new-ram-section" style="display:none;">
+      <div class="chz-det-section-title">🧠 ذاكرة الوصول (RAM)</div>
+      <div class="chz-det-sizes" id="det-new-ram"></div>
+    </div>
+
+    <div id="det-new-storage-section" style="display:none;">
+      <div class="chz-det-section-title">💾 سعة التخزين (ROM)</div>
+      <div class="chz-det-sizes" id="det-new-storage"></div>
     </div>
 
     <div class="chz-det-specs-features" id="det-new-specs-features"></div>
