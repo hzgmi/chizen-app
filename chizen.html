@@ -24359,6 +24359,15 @@ if (window.APP.products && window.APP.products.length) {
     this.selectedRam = null;
     this.selectedStorage = null;
 
+    // حفظ موضع التمرير للصفحة الرئيسية (قبل إخفاء الشاشات)
+    try {
+      var homeEl0 = document.getElementById('sc-home');
+      if (homeEl0) {
+        if (!this._scrollPos) this._scrollPos = {};
+        this._scrollPos['home'] = homeEl0.scrollTop;
+      }
+    } catch(e) {}
+    
     // إخفاء كل الشاشات وإظهار صفحة التفاصيل
     document.querySelectorAll(".screen").forEach(function(s) { s.classList.remove("active"); });
     var det = document.getElementById("sc-details-new");
