@@ -190,13 +190,39 @@ window.FB = {
     if (!this.db || !uid) { callback([]); return function(){}; }
     return this.db.collection('orders')
       .where('userId', '==', uid)
-      .orderBy('createdAt', 'desc')
       .limit(50)
       .onSnapshot(function(snap){
         var arr = [];
         snap.forEach(function(d){ var o = d.data(); o.id = d.id; arr.push(o); });
+        // ترتيب محلي (بدون فهرس مركّب)
+        arr.sort(function(a,b){
+          function ms(v){ try { return v && v.toDate ? v.toDate().getTime() : new Date(v).getTime(); } catch(e){ return 0; } }
+          return ms(b.createdAt) - ms(a.createdAt);
+        });
         callback(arr);
       }, function(err){ console.warn('[listenToUserOrders]', err.message); callback([]); });
+  },
+
+  listenToNotifications: function(callback) {
+    if (!this.db || !this.currentUser) { callback([]); return function(){}; }
+    var uid = this.currentUser.uid;
+    var mine = [], all = [];
+    function emit() {
+      var seen = {}, out = [];
+      mine.concat(all).forEach(function(n){ if (n && n.id && !seen[n.id]) { seen[n.id] = 1; out.push(n); } });
+      out.sort(function(a,b){
+        function ms(v){ try { return v && v.toDate ? v.toDate().getTime() : new Date(v).getTime(); } catch(e){ return 0; } }
+        return ms(b.createdAt) - ms(a.createdAt);
+      });
+      callback(out);
+    }
+    var u1 = this.db.collection('notifications').where('userId','==',uid).limit(50).onSnapshot(function(snap){
+      mine = []; snap.forEach(function(d){ var n = d.data(); n.id = d.id; mine.push(n); }); emit();
+    }, function(err){ console.warn('[listenToNotifications:mine]', err.message); });
+    var u2 = this.db.collection('notifications').where('userId','==','ALL').limit(50).onSnapshot(function(snap){
+      all = []; snap.forEach(function(d){ var n = d.data(); n.id = d.id; all.push(n); }); emit();
+    }, function(err){ console.warn('[listenToNotifications:all]', err.message); });
+    return function(){ try { u1(); } catch(e){} try { u2(); } catch(e){} };
   },
 
   listenToProducts: function(callback) {

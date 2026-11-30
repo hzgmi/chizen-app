@@ -578,6 +578,10 @@ APP.getTimelineHtml = function(status) {
 
 
 APP.openCategoryPage = function(catKey, catName) {
+    // توحيد: استخدم صفحة القسم الجديدة (مع الأقسام الفرعية والفرز)
+    if (window.APP && typeof window.APP.openCatPage === 'function') {
+        return window.APP.openCatPage(catKey, catName, '');
+    }
     console.log('📂 فتح قسم:', catKey, '|', catName);
     
     // إخفاء كل الشاشات
@@ -8592,6 +8596,7 @@ html:not([data-theme="light"]) .tvl-form select option {
         <div id="cat-title" style="font-weight:900; font-size:20px; color: #1f2937; font-family:'Tajawal',sans-serif; flex:1;">اسم القسم</div>
       </div>
       <div style="padding:15px 15px 100px 15px;">
+         <div id="cat-subs" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:12px; margin-bottom:6px; scrollbar-width:none;"></div>
          <div id="cat-offers" style="margin-bottom:20px;"></div>
          <div class="prods" id="cat-prods"></div>
       </div>
@@ -11115,17 +11120,62 @@ if (window.FIREBASE_CONFIG && !firebase.apps.length) {
 
 // ================= الأقسام الأساسية المثبتة =================
 window.FIXED_CATS = [
-  { key: 'electronics', name: 'إلكترونيات والهواتف', img: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?q=80&w=400&auto=format&fit=crop' },
-  { key: 'fashion',     name: 'الأزياء والموضة',    img: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=400&auto=format&fit=crop' },
-  { key: 'clothing',    name: 'الملابس والإكسسوارات', img: 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?q=80&w=400&auto=format&fit=crop' },
-  { key: 'shoes_bags',  name: 'أحذية والشنط',        img: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?q=80&w=400&auto=format&fit=crop' },
-  { key: 'beauty',      name: 'جمال وعطور',          img: 'https://images.unsplash.com/photo-1541643600914-78b084683601?q=80&w=400&auto=format&fit=crop' },
-  { key: 'kids_sports', name: 'أطفال ورياضية',       img: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?q=80&w=400&auto=format&fit=crop', matches: ['kids', 'sports'] },
-  { key: 'home',        name: 'منزل وأثاث',          img: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?q=80&w=400&auto=format&fit=crop', matches: ['home', 'tools'], subcats: [
-    { key: 'home_tools',   name: 'أدوات منزلية',   matches: ['tools'] },
-    { key: 'home_kitchen', name: 'أدوات مطبخية',   matches: ['kitchen'] }
+  { key: 'electronics', name: 'إلكترونيات والهواتف', img: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?q=80&w=400&auto=format&fit=crop', subs: [
+    { key: 'phones',            name: 'الهواتف' },
+    { key: 'phone_accessories', name: 'إكسسوارات الهواتف' },
+    { key: 'computers',         name: 'كمبيوتر ولابتوب' },
+    { key: 'tablets',           name: 'تابلت' },
+    { key: 'audio',             name: 'سماعات وصوتيات' },
+    { key: 'gaming',            name: 'ألعاب' },
+    { key: 'cameras',           name: 'كاميرات' },
+    { key: 'smart_watches',     name: 'ساعات ذكية' }
   ]},
-  { key: 'supermarket', name: 'السوبر ماركت',        img: 'https://images.unsplash.com/photo-1542838132-92c53300491e?q=80&w=400&auto=format&fit=crop', matches: ['supermarket', 'groceries', 'food'] }
+  { key: 'fashion',     name: 'الأزياء والموضة',    img: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=400&auto=format&fit=crop', subs: [
+    { key: 'men_fashion',   name: 'أزياء رجالية' },
+    { key: 'women_fashion', name: 'أزياء نسائية' },
+    { key: 'bags',          name: 'شنط' },
+    { key: 'watches',       name: 'ساعات' },
+    { key: 'sunglasses',    name: 'نظارات' },
+    { key: 'jewelry',       name: 'مجوهرات' }
+  ]},
+  { key: 'clothing',    name: 'الملابس والإكسسوارات', img: 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?q=80&w=400&auto=format&fit=crop', subs: [
+    { key: 'men_clothing',   name: 'ملابس رجالية' },
+    { key: 'women_clothing', name: 'ملابس نسائية' },
+    { key: 'kids_clothing',  name: 'ملابس أطفال' },
+    { key: 'accessories',    name: 'إكسسوارات' }
+  ]},
+  { key: 'shoes_bags',  name: 'أحذية والشنط',        img: 'https://images.unsplash.com/photo-1549298916-b41d501d3772?q=80&w=400&auto=format&fit=crop', subs: [
+    { key: 'men_shoes',   name: 'أحذية رجالية' },
+    { key: 'women_shoes', name: 'أحذية نسائية' },
+    { key: 'sports_shoes',name: 'أحذية رياضية' },
+    { key: 'bags',        name: 'شنط' },
+    { key: 'wallets',     name: 'محافظ' }
+  ]},
+  { key: 'beauty',      name: 'جمال وعطور',          img: 'https://images.unsplash.com/photo-1541643600914-78b084683601?q=80&w=400&auto=format&fit=crop', subs: [
+    { key: 'perfumes',   name: 'عطور' },
+    { key: 'makeup',     name: 'مكياج' },
+    { key: 'skincare',   name: 'العناية بالبشرة' },
+    { key: 'hair_care',  name: 'العناية بالشعر' }
+  ]},
+  { key: 'kids_sports', name: 'أطفال ورياضية',       img: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?q=80&w=400&auto=format&fit=crop', matches: ['kids', 'sports'], subs: [
+    { key: 'kids_toys',   name: 'ألعاب أطفال' },
+    { key: 'kids_clothing', name: 'ملابس أطفال' },
+    { key: 'sports_tools',name: 'أدوات رياضية' },
+    { key: 'fitness',     name: 'لياقة بدنية' }
+  ]},
+  { key: 'home',        name: 'منزل وأثاث',          img: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?q=80&w=400&auto=format&fit=crop', matches: ['home', 'tools'], subs: [
+    { key: 'home_tools',   name: 'أدوات منزلية' },
+    { key: 'home_kitchen', name: 'أدوات مطبخية' },
+    { key: 'furniture',    name: 'أثاث' },
+    { key: 'decor',        name: 'ديكور' },
+    { key: 'bedding',      name: 'مفروشات' }
+  ]},
+  { key: 'supermarket', name: 'السوبر ماركت',        img: 'https://images.unsplash.com/photo-1542838132-92c53300491e?q=80&w=400&auto=format&fit=crop', matches: ['supermarket', 'groceries', 'food'], subs: [
+    { key: 'food',          name: 'مواد غذائية' },
+    { key: 'drinks',        name: 'مشروبات' },
+    { key: 'cleaning',      name: 'مواد تنظيف' },
+    { key: 'personal_care', name: 'عناية شخصية' }
+  ]}
 ];
 
 
@@ -11579,7 +11629,7 @@ var APP={
             var extraCats = dbCats.filter(function(x){
               return fixedKeys.indexOf(x.key) === -1 && fixedNames.indexOf(x.name) === -1;
             });
-            self.cats = (window.FIXED_CATS || []).slice();
+            if (!self.cats || !self.cats.length) self.cats = (window.FIXED_CATS || []).slice();
             self.renderCats();
             if(self.checkServices) self.checkServices();
             if(self.renderBrands) self.renderBrands();
@@ -11596,9 +11646,23 @@ var APP={
     return fixedKeys.indexOf(x.key) === -1 && fixedNames.indexOf(x.name) === -1;
   });
   
-  // دمج الأقسام الثابتة (أولاً) + الجديدة
-  self.cats = window.FIXED_CATS.slice(); /* v13: fixed 8 only */
+  // دمج الأقسام الثابتة (أولاً) + الأقسام الفرعية المعرّفة في قاعدة البيانات
+  self.cats = (window.FIXED_CATS || []).map(function(fc){
+    var dbCat = null;
+    for (var i = 0; i < dbCats.length; i++) {
+      if (dbCats[i] && (dbCats[i].key === fc.key || dbCats[i].name === fc.name)) { dbCat = dbCats[i]; break; }
+    }
+    if (dbCat && Array.isArray(dbCat.subs) && dbCat.subs.length) {
+      var merged = {}; for (var k in fc) { merged[k] = fc[k]; }
+      merged.subs = dbCat.subs;
+      return merged;
+    }
+    return fc;
+  }); /* v13: fixed 8 only + DB subcategories */
   self.renderCats();
+  if (self.currentSc === 'cat' && self.currentCat) {
+    self.renderCatSubs(); self.renderCatProducts();
+  }
   if(self.checkServices) self.checkServices();
   if(self.renderBrands) self.renderBrands();
 });
@@ -11606,7 +11670,11 @@ var APP={
       FB.listenToConfig('coupons', function(c){if(c&&c.list)self.coupons=c.list;});
       FB.listenToConfig('shipping', function(s){if(s)self.shipping=s;});
       FB.listenToUserOrders(FB.currentUser && FB.currentUser.uid, function(o){if(o){self.orders=o;self.renderOrders();self.renderTrack();}});
-      FB.getNotifications().then(function(n){if(n){self.notifications=n;self.updateNotifB();}});
+      if (FB.listenToNotifications) {
+        FB.listenToNotifications(function(n){ if(n){ self.notifications=n; self.updateNotifB(); if(self.state.activeTab==='notifications'&&self.renderNotifs) self.renderNotifs(); } });
+      } else {
+        FB.getNotifications().then(function(n){if(n){self.notifications=n;self.updateNotifB();}});
+      }
     }
     setTimeout(function(){var sp=document.getElementById('splash');if(sp){sp.style.opacity='0';setTimeout(function(){sp.remove();},500);}},500);
   },
@@ -12176,6 +12244,58 @@ var APP={
   },
   
 
+  getCatSubs: function(key) {
+    var all = (this.cats && this.cats.length) ? this.cats : (window.FIXED_CATS || []);
+    var found = null;
+    for (var i = 0; i < all.length; i++) { if (all[i] && all[i].key === key) { found = all[i]; break; } }
+    if (!found) {
+      var fx = window.FIXED_CATS || [];
+      for (var j = 0; j < fx.length; j++) { if (fx[j].key === key) { found = fx[j]; break; } }
+    }
+    return (found && (found.subs || found.subcats)) || [];
+  },
+
+  renderCatSubs: function() {
+    var host = document.getElementById('cat-subs');
+    if (!host) return;
+    var subs = this.getCatSubs(this.currentCat);
+    if (!subs.length) { host.innerHTML = ''; host.style.display = 'none'; return; }
+    host.style.display = 'flex';
+    var cur = this.currentCatSub || 'all';
+    var chips = [{ key: 'all', name: 'الكل' }].concat(subs);
+    host.innerHTML = chips.map(function(s) {
+      var active = (s.key === cur);
+      return '<button onclick="APP.setCatSub(\'' + esc(s.key) + '\')" style="white-space:nowrap;padding:8px 14px;border-radius:20px;border:1px solid ' + (active ? '#a855f7' : '#e5e7eb') + ';background:' + (active ? 'linear-gradient(135deg,#a855f7,#ec4899)' : '#fff') + ';color:' + (active ? '#fff' : '#374151') + ';font-family:inherit;font-weight:800;font-size:12px;cursor:pointer;">' + esc(s.name) + '</button>';
+    }).join('');
+  },
+
+  setCatSub: function(key) {
+    this.currentCatSub = key;
+    this.renderCatSubs();
+    this.renderCatProducts();
+  },
+
+  renderCatProducts: function() {
+    var key = this.currentCat;
+    var sub = this.currentCatSub || 'all';
+    var grid = document.getElementById('cat-prods');
+    if (!grid) return;
+    var prods = (this.products || []).filter(function(p) {
+      return window.__matchCat ? window.__matchCat(p.category, key, p) : p.category === key;
+    });
+    if (sub !== 'all') {
+      prods = prods.filter(function(p) {
+        if (Array.isArray(p.subcats)) return p.subcats.indexOf(sub) > -1;
+        return (p.subcat || p.subCategory || p.subcatKey || '') === sub;
+      });
+    }
+    if (!prods.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#888;">لا توجد منتجات في هذا القسم حالياً</div>';
+    } else {
+      APP.renderProducts(prods, grid);
+    }
+  },
+
   openCatPage: function(key, name, icon) {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     var catScreen = document.getElementById('sc-cat');
@@ -12183,20 +12303,14 @@ var APP={
     catScreen.classList.add('active');
     catScreen.scrollTop = 0;
     this.currentSc = 'cat';
+    this.currentCat = key;
+    this.currentCatSub = 'all';
 
     var titleEl = document.getElementById('cat-title');
     if (titleEl) titleEl.innerHTML = (icon || '') + ' ' + (name || 'القسم');
 
-    var prods = this.products.filter(p => p.category === key);
-    var grid = document.getElementById('cat-prods');
-
-    if(grid) {
-       if(prods.length === 0) {
-           grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#888;">لا توجد منتجات في هذا القسم حالياً</div>';
-       } else {
-           APP.renderProducts(prods, grid);
-       }
-    }
+    this.renderCatSubs();
+    this.renderCatProducts();
   },
 
 
@@ -12244,7 +12358,9 @@ var APP={
 
   filterCat:function(k){
     if(k==='all'){this.renderProducts();return;}
-    this.renderProducts(this.products.filter(function(p){return p.category===k;}));
+    this.renderProducts(this.products.filter(function(p){
+      return window.__matchCat ? window.__matchCat(p.category, k, p) : p.category === k;
+    }));
   },
   
   search:function(q){q=q.trim().toLowerCase();if(!q){this.renderProducts();return;}this.renderProducts(this.products.filter(function(p){return (p.name||'').toLowerCase().indexOf(q)>-1||(p.brand||'').toLowerCase().indexOf(q)>-1;}));},
@@ -14641,6 +14757,79 @@ window.notifClick = function(event, id) {
       });
     }
   }
+};
+</script>
+
+<script>
+// ═══ تحديد الإشعارات (إصلاح دوال كانت ناقصة) ═══
+window._selectMode = window._selectMode || false;
+window._selectedNotifs = window._selectedNotifs || new Set();
+
+function _chzToast(msg, type) {
+  try {
+    if (window.__chizenToast) return window.__chizenToast(msg, type || 'info');
+    if (window.APP && typeof APP.toast === 'function') return APP.toast(msg, type === 'error' ? 'err' : 'suc');
+    if (typeof window.toast === 'function') return window.toast(msg, type === 'error' ? 'err' : 'suc');
+  } catch(e) {}
+}
+
+function _notifBarUpdate() {
+  var bar = document.getElementById('notif-select-bar');
+  var cnt = document.getElementById('notif-selected-count');
+  if (cnt) cnt.textContent = window._selectedNotifs ? window._selectedNotifs.size : 0;
+  if (bar) bar.classList.toggle('active', !!window._selectMode);
+}
+
+window.toggleNotifSelection = function(id) {
+  if (!window._selectedNotifs) window._selectedNotifs = new Set();
+  if (window._selectedNotifs.has(id)) window._selectedNotifs.delete(id);
+  else window._selectedNotifs.add(id);
+  var el = document.querySelector('[data-notif-id="' + id + '"]');
+  if (el) el.classList.toggle('selected', window._selectedNotifs.has(id));
+  _notifBarUpdate();
+};
+
+window.selectAllNotifs = function() {
+  if (!window._selectedNotifs) window._selectedNotifs = new Set();
+  var list = (window.APP && APP.notifications) ? APP.notifications : [];
+  list.forEach(function(n) { if (n && n.id) window._selectedNotifs.add(n.id); });
+  document.querySelectorAll('.notif-item').forEach(function(el) { el.classList.add('selected'); });
+  _notifBarUpdate();
+};
+
+window.exitSelectionMode = function() {
+  window._selectMode = false;
+  if (window._selectedNotifs) window._selectedNotifs.clear();
+  document.querySelectorAll('.notif-item.selected').forEach(function(el) { el.classList.remove('selected'); });
+  _notifBarUpdate();
+};
+
+window.deleteSelectedNotifs = async function() {
+  var ids = Array.from(window._selectedNotifs || []);
+  if (!ids.length) { _chzToast('لم تحدد إشعارات'); return; }
+  if (!confirm('حذف ' + ids.length + ' إشعار؟')) return;
+  try {
+    if (window.FB && FB.db) {
+      await Promise.all(ids.map(function(id) {
+        return FB.db.collection('notifications').doc(id).delete().catch(function(){});
+      }));
+    }
+    if (window.APP && APP.notifications) {
+      APP.notifications = APP.notifications.filter(function(n) { return ids.indexOf(n.id) === -1; });
+    }
+    window.exitSelectionMode();
+    if (window.APP && APP.renderNotifs) APP.renderNotifs();
+    _chzToast('تم الحذف', 'success');
+  } catch(e) {
+    console.warn('[deleteSelectedNotifs]', e && e.message);
+  }
+};
+
+window.dailyCheckinSafe = function() {
+  try {
+    if (window.APP && typeof APP.dailyCheckin === 'function') return APP.dailyCheckin();
+  } catch(e) { console.warn('[dailyCheckin]', e && e.message); }
+  _chzToast('سجّل دخول أولاً');
 };
 </script>
 
@@ -21504,17 +21693,19 @@ setInterval(window.__v270Remap, 1200);
 window.__v270Remap();
 
 // helper للأقسام المدموجة (للاستخدام المستقبلي)
-window.__matchCat = function(productCat, selectedCat) {
+window.__matchCat = function(productCat, selectedCat, product) {
   if (!selectedCat) return true;
+  if (productCat === selectedCat) return true;
+  if (product && Array.isArray(product.categories) && product.categories.indexOf(selectedCat) !== -1) return true;
   var cats = window.FIXED_CATS || [];
   for (var i = 0; i < cats.length; i++) {
     if (cats[i].key === selectedCat) {
       var c = cats[i];
       if (c.matches && Array.isArray(c.matches)) return c.matches.indexOf(productCat) !== -1;
-      return productCat === selectedCat;
+      return false;
     }
   }
-  return productCat === selectedCat;
+  return false;
 };
 </script>
 
