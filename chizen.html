@@ -24959,6 +24959,7 @@ if (window.APP.products && window.APP.products.length) {
     document.querySelectorAll('.screen').forEach(function(s) {
       if (s.id === 'sc-home') s.classList.add('active');
     });
+    window.APP.currentSc = 'home';
     // استعادة موضع التمرير للصفحة الرئيسية
     try {
       var homeEl = document.getElementById('sc-home');
