@@ -61,6 +61,21 @@ window.FB = {
     if (!this.auth) { cb(null); return; }
     this.auth.onAuthStateChanged(function(user){ FB.currentUser = user; cb(user); });
   },
+  sendWhatsAppMessage: function(phone, message) {
+    try {
+      if (!phone) return false;
+      var num = String(phone).replace(/[^0-9+]/g, '');
+      if (!num) return false;
+      if (num.length === 9 && num.charAt(0) === '7') num = '967' + num;
+      var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(message || '');
+      var w = window.open(url, '_blank', 'noopener,noreferrer');
+      if (w) w.opener = null;
+      return true;
+    } catch(e) {
+      console.warn('[FB] sendWhatsAppMessage failed:', e && e.message);
+      return false;
+    }
+  },
   loginEmail: async function(email, password) {
     if (!this.auth) throw { code: 'auth/not-ready', message: 'Firebase غير جاهز' };
     return await this.auth.signInWithEmailAndPassword(email, password);

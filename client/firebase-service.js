@@ -74,6 +74,7 @@ window.FB = {
       return false;
     }
   },
+  onAuthChange: function(cb) {
     if (!this.auth) { cb(null); return; }
     this.auth.onAuthStateChanged(function(user){ FB.currentUser = user; cb(user); });
   },
