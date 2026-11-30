@@ -24676,9 +24676,38 @@ if (window.APP.products && window.APP.products.length) {
         var grid = document.getElementById("related-products-grid");
         if (!grid) return;
         var allProds = window.APP.products || [];
-        var related = allProds.filter(function(x) {
-          return x.category === p.category && String(x.id) !== String(p.id);
-        }).slice(0, 4);
+        // ★ متوازن: أولاً same-category (حتى 4)، ثم تعبئة من بقية الأقسام (متوازن بالقسم) — حتى 8
+        var others = allProds.filter(function(x) { return String(x.id) !== String(p.id); });
+        var sameCat = others.filter(function(x) { return x.category === p.category; });
+        var otherCats = others.filter(function(x) { return x.category !== p.category; });
+        // تعبئة متوازنة من الأقسام الأخرى: 1 من كل قسم
+        var catBuckets = {};
+        otherCats.forEach(function(x) {
+          if (!catBuckets[x.category]) catBuckets[x.category] = [];
+          catBuckets[x.category].push(x);
+        });
+        var balancedOthers = [];
+        var bucketKeys = Object.keys(catBuckets);
+        var maxRounds = 4;
+        for (var r = 0; r < maxRounds; r++) {
+          for (var k = 0; k < bucketKeys.length; k++) {
+            var b = catBuckets[bucketKeys[k]];
+            if (b && b.length > r) balancedOthers.push(b[r]);
+          }
+        }
+        // دمج + إزالة التكرار + خلط (seeded by product id)
+        var seen = {};
+        var combined = [];
+        sameCat.slice(0, 4).forEach(function(x){ if(!seen[x.id]){seen[x.id]=1;combined.push(x);} });
+        balancedOthers.forEach(function(x){ if(combined.length < 8 && !seen[x.id]){seen[x.id]=1;combined.push(x);} });
+        // seeded shuffle
+        var seed = 0; String(p.id).split('').forEach(function(c){ seed = (seed*31 + c.charCodeAt(0)) >>> 0; });
+        function rng() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+        for (var i = combined.length - 1; i > 0; i--) {
+          var j = Math.floor(rng() * (i + 1));
+          var tmp = combined[i]; combined[i] = combined[j]; combined[j] = tmp;
+        }
+        var related = combined.slice(0, 8);
         if (related.length === 0) {
           related = allProds.filter(function(x) { return String(x.id) !== String(p.id); }).slice(0, 4);
         }
