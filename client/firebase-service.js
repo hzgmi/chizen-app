@@ -57,7 +57,23 @@ window.FB = {
     }
   },
 
-  onAuthChange: function(cb) {
+  sendWhatsAppMessage: function(phone, message) {
+    try {
+      if (!phone) return false;
+      var num = String(phone).replace(/[^0-9+]/g, '');
+      if (!num) return false;
+      // Yemen country code if 9 digits starting with 7
+      if (num.length === 9 && num.charAt(0) === '7') num = '967' + num;
+      var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(message || '');
+      // open in new tab without disrupting checkout
+      var w = window.open(url, '_blank', 'noopener,noreferrer');
+      if (w) w.opener = null;
+      return true;
+    } catch(e) {
+      console.warn('[FB] sendWhatsAppMessage failed:', e && e.message);
+      return false;
+    }
+  },
     if (!this.auth) { cb(null); return; }
     this.auth.onAuthStateChanged(function(user){ FB.currentUser = user; cb(user); });
   },
