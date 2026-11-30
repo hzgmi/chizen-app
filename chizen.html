@@ -24558,20 +24558,47 @@ if (window.APP.products && window.APP.products.length) {
       var storages = (p.storageOptions || p.storage || []).slice();
       if (ramSection && ramContainer) {
         if (rams.length > 0) {
-          ramSection.style.display = 'block';
-          ramContainer.innerHTML = '';
-          rams.forEach(function(v, i) {
-            var div = document.createElement('div');
-            div.className = 'chz-det-size-option' + (i === 0 ? ' selected' : '');
-            div.textContent = v;
-            div.onclick = function() {
-              ramContainer.querySelectorAll('.chz-det-size-option').forEach(function(o){ o.classList.remove('selected'); });
-              this.classList.add('selected');
-              window.APP.selectedRam = v;
-            };
-            if (i === 0) window.APP.selectedRam = v;
-            ramContainer.appendChild(div);
-          });
+          // دمج اختيار الذاكرة (RAM) مع اختيار المقاس في نفس منطقة التخيير — عرضها جنباً لجنب
+          ramSection.style.display = 'none';
+          var sizeSec2 = document.getElementById('det-new-sizes-section');
+          var sizeCont2 = document.getElementById('det-new-sizes');
+          var needCreate = false;
+          if (!sizeSec2 || sizeSec2.style.display === 'none') needCreate = true;
+          if (needCreate) {
+            var ns = document.createElement('div');
+            ns.id = 'det-new-sizes-section';
+            ns.style.display = 'block';
+            ns.innerHTML = '<div class="chz-det-section-title">📏 اختر المقاس</div><div class="chz-det-sizes" id="det-new-sizes"></div>';
+            var anchor = document.getElementById('det-new-ram-section');
+            if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(ns, anchor);
+            else { var pg2 = document.querySelector('.chz-det-page'); if (pg2) pg2.appendChild(ns); }
+            var ri = document.getElementById('det-new-sizes');
+            if (ri) { sizeSec2 = document.getElementById('det-new-sizes-section'); sizeCont2 = ri; }
+          }
+          var cc2 = document.getElementById('det-new-sizes');
+          if (sizeSec2 && sizeSec2.style.display === 'none') sizeSec2.style.display = 'block';
+          if (cc2 && cc2.id === 'det-new-sizes') {
+            var ramSub2 = document.createElement('div');
+            ramSub2.style.cssText = 'width:100%;font-size:12px;font-weight:800;color:#9ca3af;margin:8px 0 6px;';
+            ramSub2.textContent = '🧠 ذاكرة الوصول (RAM)';
+            cc2.appendChild(ramSub2);
+            var chips = document.createElement('div');
+            chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
+            cc2.appendChild(chips);
+            var ramHost = chips;
+            rams.forEach(function(v, i) {
+              var div = document.createElement('div');
+              div.className = 'chz-det-size-option' + (i === 0 ? ' selected' : '');
+              div.textContent = v;
+              div.onclick = function() {
+                cc2.querySelectorAll('.chz-det-size-option').forEach(function(o){ o.classList.remove('selected'); });
+                this.classList.add('selected');
+                window.APP.selectedRam = v;
+              };
+              if (i === 0) window.APP.selectedRam = v;
+              chips.appendChild(div);
+            });
+          }
         } else { ramSection.style.display = 'none'; }
       }
       if (storageSection && storageContainer) {

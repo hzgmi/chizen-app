@@ -173,9 +173,7 @@ window.showToast = function(msg) {
     db.collection('reviews').add(reviewData).then(function() {
       window.showToast('✅ شكراً لك! تم إرسال تقييمك');
       var form = document.getElementById('reviewFormContainer');
-      // var msg = document.getElementById('alreadyReviewedMsg'); // removed
       if (form) form.style.display = 'none';
-      if (msg) msg.style.display = 'block';
       if (typeof window.loadReviews === 'function') window.loadReviews();
     }).catch(function(e) {
       console.error('[REVIEW] Error:', e);
