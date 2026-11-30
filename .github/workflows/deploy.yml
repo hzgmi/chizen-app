@@ -1,7 +1,5 @@
 name: Deploy to GitHub Pages
 
-# trigger rebuild
-
 on:
   push:
     branches: ["main"]
@@ -32,7 +30,5 @@ jobs:
         with:
           path: '.'
       - name: Deploy to GitHub Pages
-
-# trigger rebuild
         id: deployment
         uses: actions/deploy-pages@v4
