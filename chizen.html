@@ -11737,18 +11737,20 @@ var APP={
   navigate: function(id, push) {
     if (push === undefined) push = true;
     if (this.currentSc === id) return;
-    this.currentSc = id;
     
-    // حفظ موضع التمرير للشاشة الحالية
+    // حفظ موضع التمرير للشاشة الحالية (قبل تغيير currentSc)
     try {
       if (this.currentSc) {
-        var curEl = document.getElementById('sc-' + this.currentSc);
+        var prevSc = this.currentSc;
+        var curEl = document.getElementById('sc-' + prevSc);
         if (curEl) {
           if (!this._scrollPos) this._scrollPos = {};
-          this._scrollPos[this.currentSc] = curEl.scrollTop;
+          this._scrollPos[prevSc] = curEl.scrollTop;
         }
       }
     } catch(e) {}
+    
+    this.currentSc = id;
     
     // إخفاء كل الشاشات
     document.querySelectorAll('.screen').forEach(function(s) { s.classList.remove('active'); });
