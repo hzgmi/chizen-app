@@ -11739,10 +11739,26 @@ var APP={
     if (this.currentSc === id) return;
     this.currentSc = id;
     
+    // حفظ موضع التمرير للشاشة الحالية
+    try {
+      if (this.currentSc) {
+        var curEl = document.getElementById('sc-' + this.currentSc);
+        if (curEl) {
+          if (!this._scrollPos) this._scrollPos = {};
+          this._scrollPos[this.currentSc] = curEl.scrollTop;
+        }
+      }
+    } catch(e) {}
+    
     // إخفاء كل الشاشات
     document.querySelectorAll('.screen').forEach(function(s) { s.classList.remove('active'); });
     var t = document.getElementById('sc-' + id);
-    if (t) { t.classList.add('active'); t.scrollTop = 0; }
+    if (t) {
+      t.classList.add('active');
+      var savedPos = (this._scrollPos && this._scrollPos[id]) ? this._scrollPos[id] : 0;
+      var self = this;
+      setTimeout(function() { try { t.scrollTop = savedPos; } catch(e) {} }, 60);
+    }
     
     // ═══ الشاشات التي تظهر فيها الشريط السفلي (الرئيسية فقط) ═══
     var mainTabs = ['home', 'orders', 'cart', 'profile'];
@@ -24937,10 +24953,16 @@ if (window.APP.products && window.APP.products.length) {
   window.APP.closeDetailsNew = function() {
     var det = document.getElementById('sc-details-new');
     if (det) det.classList.remove('active');
-    document.body.classList.remove("in-details"); // ★ Exit immersive
+    document.body.classList.remove("in-details");
     document.querySelectorAll('.screen').forEach(function(s) {
       if (s.id === 'sc-home') s.classList.add('active');
     });
+    // استعادة موضع التمرير للصفحة الرئيسية
+    try {
+      var homeEl = document.getElementById('sc-home');
+      var saved = (window.APP._scrollPos && window.APP._scrollPos['home']) ? window.APP._scrollPos['home'] : 0;
+      if (homeEl) setTimeout(function(){ try { homeEl.scrollTop = saved; } catch(e){} }, 50);
+    } catch(e) {}
   };
 
   window.APP.changeDetailsQty = function(d) {
