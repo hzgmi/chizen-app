@@ -11134,6 +11134,32 @@ window.FIXED_CATS = [
 
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+// ★ ضغط الصور (يُستخدم في السند وتوثيق الهوية)
+window.chizenCompressImage = function(file){
+  return new Promise(function(resolve, reject){
+    if (!file) return reject(new Error('لا توجد صورة'));
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function(){
+      try { URL.revokeObjectURL(url); } catch(e) {}
+      var w = img.width, h = img.height, maxDim = 1400;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+        else { w = Math.round(w * maxDim / h); h = maxDim; }
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      canvas.toBlob(function(blob){
+        if (!blob) return reject(new Error('فشل ضغط الصورة'));
+        resolve(blob);
+      }, 'image/jpeg', 0.85);
+    };
+    img.onerror = function(){ try { URL.revokeObjectURL(url); } catch(e) {} reject(new Error('تعذر تحميل الصورة')); };
+    img.src = url;
+  });
+};
+
 var APP={
   state:{lang:'ar',theme:'light',notifications:true,offers:true,orderNotifs:true,biometric:false,fontSize:'medium',user:null},
   openIntlCities:function(country){
@@ -12916,12 +12942,12 @@ html+='<div class="tb">'+cp+'<div class="tr"><span><span data-i18n="cart.subtota
         try {
           var frontUrl = null, backUrl = null;
           if (frontFile) {
-            var compressed = await self.compressReceipt(frontFile);
+            var compressed = await window.chizenCompressImage(frontFile);
             var res = await fetch('https://chizen-uploader.hazimchat.workers.dev', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: compressed });
             if (res.ok) { var r = await res.json(); if (r.url) frontUrl = r.url; }
           }
           if (backFile) {
-            var compressed2 = await self.compressReceipt(backFile);
+            var compressed2 = await window.chizenCompressImage(backFile);
             var res2 = await fetch('https://chizen-uploader.hazimchat.workers.dev', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: compressed2 });
             if (res2.ok) { var r2 = await res2.json(); if (r2.url) backUrl = r2.url; }
           }
@@ -13203,6 +13229,9 @@ html+='<div class="tb">'+cp+'<div class="tr"><span><span data-i18n="cart.subtota
           if (idRes.ok) { var idResult = await idRes.json(); if (idResult.url) idPhotoUrl = idResult.url; }
         } catch (idErr) { console.warn("[ID photo upload]", idErr && idErr.message); }
       }
+      // ★ استخدم صورة الهوية المرفوعة من نافذة التوثيق إن وُجدت
+      if (!idPhotoUrl && window.__codIdPhotoUrl) { idPhotoUrl = window.__codIdPhotoUrl; }
+      try { window.__codIdPhotoUrl = null; } catch(e) {}
 
       // 8. بناء الطلب
       // 8. بناء الطلب
@@ -13234,10 +13263,6 @@ html+='<div class="tb">'+cp+'<div class="tr"><span><span data-i18n="cart.subtota
       if(window.FB && FB.ready && FB.addOrder){
         try{
           await FB.addOrder(order);
-          if(FB.sendWhatsAppMessage){
-            var waMsg = isCod ? "أهلاً " + name + "، تم استلام طلبك رقم " + oid + " (دفع عند الاستلام).\nالإجمالي: " + total + " ريال.\nسيتم مراجعته والتواصل معك قريباً." : "أهلاً " + name + "، تم استلام طلبك رقم " + oid + " بنجاح.\nالإجمالي: " + total + " ريال.\nسيتم مراجعته والتواصل معك قريباً.";
-            FB.sendWhatsAppMessage(phone,waMsg);
-          }
         }catch(e){console.log("[Order] save error:",e);}
       }
       
