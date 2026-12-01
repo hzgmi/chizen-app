@@ -12028,9 +12028,11 @@ var APP={
     }
   },
 
-  renderProducts:function(list, targetEl){
+  renderProducts:function(list, targetEl, opts){
     var c = targetEl || document.getElementById('prods');
     if(!c) return;
+    opts = opts || {};
+    var hideCurrency = !!opts.hideCurrency;
     
     // إظهار Skeleton أثناء التحميل (إذا لم تكن القائمة ممررة)
     if(!list && (!this.products || this.products.length === 0)) {
@@ -12103,10 +12105,12 @@ var APP={
       _html += '</div>';
 
       // Currency Box
+      if (!hideCurrency) {
       _html += '<div class="currency-box">';
       _html += '<div class="currency-row"><span><span class="currency-symbol sym-sar">﷼</span> SAR</span><strong>'+_sar.toFixed(2)+'</strong></div>';
       _html += '<div class="currency-row"><span><span class="currency-symbol sym-usd">$</span> USD</span><strong>'+_usd.toFixed(2)+'</strong></div>';
       _html += '</div>';
+      }
 
       // Add to cart
       _html += '<button class="btn-add-cart" onclick="event.stopPropagation();APP.addCart(\''+esc(p.id)+'\',1)">';
@@ -12310,7 +12314,7 @@ var APP={
     if (!prods.length) {
       grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#888;">لا توجد منتجات في هذا القسم حالياً</div>';
     } else {
-      APP.renderProducts(prods, grid);
+      APP.renderProducts(prods, grid, { hideCurrency: true });
     }
   },
 
