@@ -12315,6 +12315,17 @@ var APP={
   },
 
   openCatPage: function(key, name, icon) {
+    // حفظ موضع التمرير للشاشة الحالية (للوصول لاحقاً)
+    try {
+      if (this.currentSc) {
+        var prevEl = document.getElementById('sc-' + this.currentSc);
+        if (prevEl) {
+          if (!this._scrollPos) this._scrollPos = {};
+          this._scrollPos[this.currentSc] = prevEl.scrollTop;
+        }
+      }
+    } catch(e) {}
+    this._catReturnSc = this.currentSc || 'home';
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     var catScreen = document.getElementById('sc-cat');
     if(!catScreen) return;
@@ -24359,13 +24370,15 @@ if (window.APP.products && window.APP.products.length) {
     this.selectedRam = null;
     this.selectedStorage = null;
 
-    // حفظ موضع التمرير للصفحة الرئيسية (قبل إخفاء الشاشات)
+    // حفظ موضع التمرير للشاشة الحالية (قبل إخفاء الشاشات)
     try {
-      var homeEl0 = document.getElementById('sc-home');
-      if (homeEl0) {
+      var curSc0 = this.currentSc || 'home';
+      var curEl0 = document.getElementById('sc-' + curSc0);
+      if (curEl0) {
         if (!this._scrollPos) this._scrollPos = {};
-        this._scrollPos['home'] = homeEl0.scrollTop;
+        this._scrollPos[curSc0] = curEl0.scrollTop;
       }
+      this._detailReturnSc = curSc0;
     } catch(e) {}
     
     // إخفاء كل الشاشات وإظهار صفحة التفاصيل
@@ -24965,15 +24978,16 @@ if (window.APP.products && window.APP.products.length) {
     var det = document.getElementById('sc-details-new');
     if (det) det.classList.remove('active');
     document.body.classList.remove("in-details");
+    var returnSc = (window.APP._detailReturnSc) ? window.APP._detailReturnSc : 'home';
     document.querySelectorAll('.screen').forEach(function(s) {
-      if (s.id === 'sc-home') s.classList.add('active');
+      if (s.id === 'sc-' + returnSc) s.classList.add('active');
     });
-    window.APP.currentSc = 'home';
-    // استعادة موضع التمرير للصفحة الرئيسية
+    window.APP.currentSc = returnSc;
+    // استعادة موضع التمرير
     try {
-      var homeEl = document.getElementById('sc-home');
-      var saved = (window.APP._scrollPos && window.APP._scrollPos['home']) ? window.APP._scrollPos['home'] : 0;
-      if (homeEl) setTimeout(function(){ try { homeEl.scrollTop = saved; } catch(e){} }, 50);
+      var retEl = document.getElementById('sc-' + returnSc);
+      var saved = (window.APP._scrollPos && window.APP._scrollPos[returnSc]) ? window.APP._scrollPos[returnSc] : 0;
+      if (retEl) setTimeout(function(){ try { retEl.scrollTop = saved; } catch(e){} }, 50);
     } catch(e) {}
   };
 
