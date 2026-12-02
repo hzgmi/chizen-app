@@ -6,11 +6,21 @@
   'use strict';
 
   // ═══ Config ═══
-  // الإجابات الفورية تأتي من المساعد المحلي (بيانات المتجر الحقيقية).
-  // النموذج الخارجي اختياري ومهلة قصيرة — أي فشل يرجع فوراً للرد المحلي.
+  // المساعد المحلي = رد فوري واحتياطي مضمون.
+  // Gemini = ذكاء توليدي حقيقي عند إضافة المفتاح في client/ai-config.js.
   var AI_POST_URL = 'https://text.pollinations.ai/openai';
   var AI_TIMEOUT_MS = 6000;
+
+  var AI_CFG = window.CHIZEN_AI_CONFIG || {};
+  var GEMINI_PROXY_URL = String(AI_CFG.geminiProxyUrl || '').trim();
+  var GEMINI_KEY = String(AI_CFG.geminiKey || '').trim();
+  var GEMINI_KEY_DOC = String(AI_CFG.geminiKeyDoc || '').trim();
+  var GEMINI_MODEL = String(AI_CFG.geminiModel || 'gemini-3.5-flash-lite').trim();
+  var GEMINI_MODELS = [GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash']
+    .filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+  var GEMINI_TIMEOUT_MS = 25000;
   var AI_COOLDOWN_KEY = 'chizen_ai_remote_until';
+  var AI_CFG_PROMISE = null;
 
   var SYSTEM_PROMPT_AR =
     'أنت "شيزن AI"، المساعد الذكي لمتجر CHIZEN اليمني. ' +
@@ -79,6 +89,53 @@
 
   function t() { return TEXTS[state.lang]; }
 
+  function geminiReady() {
+    return !!(GEMINI_PROXY_URL || GEMINI_KEY);
+  }
+
+  function badge() {
+    return geminiReady() ? 'AI · Gemini Flash' : t().modelBadge;
+  }
+
+  // ═══ تحميل مفتاح Gemini وقت التشغيل من Firestore ═══
+  function loadRemoteAIConfig() {
+    if (GEMINI_PROXY_URL || GEMINI_KEY || !GEMINI_KEY_DOC) return Promise.resolve();
+    if (AI_CFG_PROMISE) return AI_CFG_PROMISE;
+
+    var cfg = window.FIREBASE_CONFIG || {};
+    if (!cfg.apiKey || !cfg.projectId) return Promise.resolve();
+
+    var path = GEMINI_KEY_DOC.split('/').map(encodeURIComponent).join('/');
+    var url = 'https://firestore.googleapis.com/v1/projects/' +
+      encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/' +
+      path + '?key=' + encodeURIComponent(cfg.apiKey);
+
+    AI_CFG_PROMISE = fetchWithTimeout(url, { cache: 'no-store' }, 5000)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (doc) {
+        var f = (doc && doc.fields) || {};
+        var key = f.geminiKey && f.geminiKey.stringValue;
+        if (key) GEMINI_KEY = String(key).trim();
+
+        var model = f.geminiModel && f.geminiModel.stringValue;
+        if (model) {
+          GEMINI_MODEL = String(model).trim();
+          GEMINI_MODELS = [GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash']
+            .filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+        }
+
+        if (GEMINI_KEY) {
+          try {
+            var b = document.querySelector('.v2-footer-badge');
+            if (b) b.textContent = badge();
+          } catch (e) {}
+        }
+      })
+      .catch(function (e) { console.warn('[CHIZEN AI] key fetch:', e && e.message); });
+
+    return AI_CFG_PROMISE;
+  }
+
   // ═══ Markdown renderer (light) ═══
   function renderMarkdown(text) {
     if (!text) return '';
@@ -143,7 +200,7 @@
           '</button>' +
         '</div>' +
       '</div>' +
-      '<div class="v2-footer-badge">' + esc(t().modelBadge) + '</div>';
+      '<div class="v2-footer-badge">' + esc(badge()) + '</div>';
 
     document.body.appendChild(overlay);
 
@@ -349,7 +406,11 @@
     }
     if (payload.candidates && payload.candidates[0] && payload.candidates[0].content) {
       var parts = payload.candidates[0].content.parts || [];
-      return parts.map(function (p) { return p.text || ''; }).join('');
+      return parts.map(function (p) {
+        // تجاهل أجزاء "التفكير" الداخلية إن وُجدت
+        if (p.thought === true) return '';
+        return p.text || '';
+      }).join('');
     }
     return payload.text || payload.reply || payload.answer || payload.response || '';
   }
@@ -395,8 +456,132 @@
     return out;
   }
 
-  // ═══ AI call: streaming POST (best-effort, capped at 6s) ═══
+  // ═══ Gemini (توليدي حقيقي + بث مباشر) ═══
+  function buildGeminiPayload(userMessage, context) {
+    var sys = state.lang === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT_AR;
+    if (context && String(context).trim() && String(context).indexOf('لا توجد منتجات') === -1) {
+      sys += '\n\n[بيانات المتجر الحقيقية]\n' + String(context).trim().slice(0, 2200);
+    }
+
+    var contents = [];
+    state.history.slice(-6).forEach(function (m) {
+      if (!m || !m.content) return;
+      contents.push({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: String(m.content).slice(0, 600) }]
+      });
+    });
+
+    var last = contents[contents.length - 1];
+    if (!last || last.role !== 'user' || last.parts[0].text.trim() !== String(userMessage).trim()) {
+      contents.push({ role: 'user', parts: [{ text: userMessage }] });
+    }
+
+    return { system: sys, contents: contents };
+  }
+
+  function buildGeminiRequest(userMessage, context) {
+    var payload = buildGeminiPayload(userMessage, context);
+    return {
+      systemInstruction: { parts: [{ text: payload.system }] },
+      contents: payload.contents,
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 450,
+        topP: 0.95
+      }
+    };
+  }
+
+  // عبر Cloudflare Worker (المفتاح يبقى على السيرفر)
+  async function callGeminiProxy(userMessage, context, onChunk) {
+    var payload = buildGeminiPayload(userMessage, context);
+    try {
+      var res = await fetchWithTimeout(GEMINI_PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: GEMINI_MODEL,
+          system: payload.system,
+          contents: payload.contents
+        })
+      }, GEMINI_TIMEOUT_MS);
+
+      if (res.status === 429) { blockRemote(60000); return null; }
+      if (!res.ok) {
+        console.warn('[CHIZEN AI] proxy', res.status);
+        return null;
+      }
+
+      var ct = res.headers.get('content-type') || '';
+      if (ct.indexOf('text/event-stream') !== -1) {
+        var streamed = cleanText(await readSSE(res, onChunk));
+        return streamed || null;
+      }
+
+      var data = await res.json();
+      return cleanText(data.text || extractText(data)) || null;
+    } catch (e) {
+      console.warn('[CHIZEN AI] proxy failed:', e.message);
+      return null;
+    }
+  }
+
+  async function callGemini(userMessage, context, onChunk) {
+    var body = buildGeminiRequest(userMessage, context);
+
+    for (var i = 0; i < GEMINI_MODELS.length; i++) {
+      var model = GEMINI_MODELS[i];
+      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+        encodeURIComponent(model) + ':streamGenerateContent?alt=sse&key=' +
+        encodeURIComponent(GEMINI_KEY);
+
+      try {
+        var res = await fetchWithTimeout(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }, GEMINI_TIMEOUT_MS);
+
+        // موديل غير متاح → جرّب الموديل التالي
+        if (res.status === 404) { continue; }
+        if (res.status === 429) { blockRemote(60000); return null; }
+        if (!res.ok) {
+          console.warn('[CHIZEN AI] gemini', model, res.status);
+          continue;
+        }
+
+        var ct = res.headers.get('content-type') || '';
+        if (ct.indexOf('text/event-stream') !== -1) {
+          var streamed = cleanText(await readSSE(res, onChunk));
+          if (streamed) return streamed;
+          continue;
+        }
+
+        var data = await res.json();
+        var answer = cleanText(extractText(data));
+        if (answer) return answer;
+      } catch (e) {
+        console.warn('[CHIZEN AI] gemini', model, e.message);
+      }
+    }
+    return null;
+  }
+
+  // ═══ AI call: Worker ← Gemini، أو مفتاح مباشر، وإلا Pollinations ═══
   async function callAI(userMessage, context, onChunk) {
+    if (GEMINI_PROXY_URL) {
+      var p = await callGeminiProxy(userMessage, context, onChunk);
+      if (p) return p;
+      return null; // sendMessage سيرجع للمساعد المحلي
+    }
+
+    if (GEMINI_KEY) {
+      var g = await callGemini(userMessage, context, onChunk);
+      if (g) return g;
+      return null;
+    }
+
     var messages = buildMessages(userMessage, context);
 
     try {
@@ -798,6 +983,9 @@
     var text = state.input.value.trim();
     if (!text) return;
 
+    // تأكد من تحميل مفتاح Gemini (مرة واحدة فقط)
+    await loadRemoteAIConfig();
+
     state.isTyping = true;
     if (state.sendBtn) state.sendBtn.disabled = true;
 
@@ -811,9 +999,10 @@
       try { context = window.__chizenSmartSearch(text) || ''; } catch (e) { console.warn('[CHIZEN AI] search:', e); }
     }
 
-    // 1) إجابة فورية محلية (أسرع مسار — بدون شبكة)
     var instant = localAnswer(text, context);
-    if (instant) {
+
+    // بدون Gemini: الرد المحلي الفوري هو الأساس
+    if (!geminiReady() && instant) {
       renderBotReply(null, instant);
       state.isTyping = false;
       if (state.sendBtn) state.sendBtn.disabled = false;
@@ -821,12 +1010,12 @@
       return;
     }
 
-    // 2) سؤال مفتوح → النموذج الخارجي مع مهلة قصيرة
+    // مع Gemini: ذكاء توليدي حقيقي + بث، والمساعد المحلي احتياطي
     var bubble = createTypingBubble();
     setStatus(t().busy);
 
     var reply = null;
-    if (!remoteBlocked()) {
+    if (geminiReady() || !remoteBlocked()) {
       try {
         reply = await callAI(text, context, function (partial) {
           if (bubble && partial) {
@@ -839,7 +1028,7 @@
       }
     }
 
-    if (!reply || !reply.trim()) reply = fallbackAnswer();
+    if (!reply || !reply.trim()) reply = instant || fallbackAnswer();
 
     renderBotReply(bubble, reply);
 
@@ -871,7 +1060,7 @@
       state.overlay.querySelector('.v2-name').textContent = t().title;
       state.overlay.querySelector('#v2-status').textContent = t().status;
       state.overlay.querySelector('#v2-input').placeholder = t().placeholder;
-      state.overlay.querySelector('.v2-footer-badge').textContent = t().modelBadge;
+      state.overlay.querySelector('.v2-footer-badge').textContent = badge();
       state.overlay.querySelector('#v2-lang-btn').textContent = state.lang === 'ar' ? 'EN' : 'ع';
       state.history = [];
       saveHistory();
@@ -904,6 +1093,7 @@
   function init() {
     try { var saved = localStorage.getItem(LANG_KEY); if (saved === 'ar' || saved === 'en') state.lang = saved; } catch (e) {}
     loadHistory();
+    loadRemoteAIConfig();
     buildFab();
     console.log('[v2-ai] ready · fast mode · lang:', state.lang, '· history:', state.history.length);
   }
