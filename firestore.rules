@@ -1,111 +1,469 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{db}/documents {
-    function isSignedIn() { return request.auth != null; }
-    function isAdmin() { return isSignedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
+  match /databases/{database}/documents {
+
+    // ═══════════════════════════════════════════════
+    //  HELPERS
+    // ═══════════════════════════════════════════════
+    function signedIn() {
+      return request.auth != null;
+    }
+    function myUid() {
+      return request.auth.uid;
+    }
+    function isRealUser() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function isOwner(u) {
+      return signedIn() && request.auth.uid == u;
+    }
+    function userRole() {
+      return (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'customer';
+    }
+    function adminDocExists() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function adminRole() {
+      return adminDocExists()
+        ? get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role
+        : null;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  ROLES
+    // ═══════════════════════════════════════════════
     function isSuperAdmin() {
-      return isAdmin() && (get(/databases/$(db)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
-        || get(/databases/$(db)/documents/admins/$(request.auth.uid)).data.role == 'superadmin');
-    }
-    function isStaff() { return isAdmin(); }
-    function staffCategory() {
-      return get(/databases/$(db)/documents/admins/$(request.auth.uid)).data.assignedCategory;
-    }
-    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
-
-    function userClientFields() {
-      return ['name','email','phone','phoneVerified','loyaltyPoints','createdAt','updatedAt','uid',
-              'webPushSubscription','webPushUpdatedAt','webPushUA',
-              'welcomeCoupon','welcomeCouponIssued','welcomeCouponIssuedAt','notifOrders'];
-    }
-    function userAdminFields() {
-      return ['name','email','phone','phoneVerified','loyaltyPoints','createdAt','updatedAt','uid',
-              'webPushSubscription','webPushUpdatedAt','webPushUA',
-              'welcomeCoupon','welcomeCouponIssued','welcomeCouponIssuedAt','notifOrders',
-              'role','assignedCategory','createdBy','isTemporary'];
-    }
-    function userChangedKeys() {
-      return resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys();
-    }
-
-    match /admins/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
-      allow write: if false;
-    }
-
-    match /products/{id} {
-      allow read: if true;
-      allow write: if isSuperAdmin()
-        || (isStaff() && request.resource.data.category == staffCategory());
-    }
-
-    match /banners/{id}   { allow read: if true; allow write: if isSuperAdmin(); }
-    match /brands/{id}    { allow read: if true; allow write: if isSuperAdmin(); }
-    match /cats/{id}      { allow read: if true; allow write: if isSuperAdmin(); }
-    match /categories/{id}{ allow read: if true; allow write: if isSuperAdmin(); }
-    match /pays/{id}      { allow read: if true; allow write: if isSuperAdmin(); }
-    match /delivery/{id}  { allow read: if true; allow write: if isSuperAdmin(); }
-    match /config/{id}    { allow read: if true; allow write: if isSuperAdmin(); }
-    match /sups/{id}      { allow read: if isStaff(); allow write: if isSuperAdmin(); }
-    match /balances/{id}  { allow read: if isStaff(); allow write: if isSuperAdmin(); }
-
-    match /notifications/{id} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isAdmin();
-    }
-    match /admin_notifications/{id} {
-      allow read, write: if isSuperAdmin();
-    }
-
-    match /push_queue/{id} {
-      allow read: if isStaff();
-      allow create: if isStaff();
-      allow update, delete: if isSuperAdmin();
-    }
-
-    match /users/{uid} {
-      allow read: if isSignedIn() && (request.auth.uid == uid || (isSuperAdmin()));
-      allow create: if isSignedIn() && (
-        (request.auth.uid == uid && request.resource.data.keys().hasOnly(userClientFields()))
-        || (request.auth.uid != uid && isSuperAdmin() && request.resource.data.keys().hasOnly(userAdminFields()))
+      return signedIn() && (
+        (adminDocExists() && adminRole() in ['super_admin', 'superadmin']) ||
+        userRole() == 'super_admin'
       );
-      allow update: if isSignedIn() && (
-        (request.auth.uid == uid && userChangedKeys().hasOnly(userClientFields()))
-        || (request.auth.uid != uid && isSuperAdmin() && userChangedKeys().hasOnly(userAdminFields()))
+    }
+    function isCatMgr() {
+      return signedIn() && (
+        userRole() == 'cat_manager' ||
+        (adminDocExists() && adminRole() == 'cat_manager')
       );
-      allow delete: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+    }
+    function isDeliveryMgr() {
+      return signedIn() && (
+        userRole() == 'delivery_mgr' ||
+        (adminDocExists() && adminRole() == 'delivery_mgr')
+      );
+    }
+    function isAccountant() {
+      return signedIn() && (
+        userRole() == 'accountant' ||
+        (adminDocExists() && adminRole() == 'accountant')
+      );
+    }
+    function isBookingsMgr() {
+      return signedIn() && (
+        userRole() == 'bookings_mgr' ||
+        (adminDocExists() && adminRole() == 'bookings_mgr')
+      );
+    }
+    function isEmployee() {
+      return isCatMgr() || isDeliveryMgr() || isAccountant() || isBookingsMgr();
+    }
+    function isAdmin() {
+      return isSuperAdmin() || isEmployee();
+    }
+
+    function myCat() {
+      return (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+              && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('assignedCategory', null) != null)
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('assignedCategory', null)
+        : (adminDocExists()
+            ? get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('assignedCategory', null)
+            : null);
+    }
+
+    // مفاتيح البيانات القديمة التي تنتمي لنفس القسم (توافق kids/sports/tools ...)
+    function catAliases(c) {
+      return (
+        c == 'kids_sports' || c == 'kids' || c == 'sports' || c == 'games' || c == 'toys'
+      ) ? ['kids_sports', 'kids', 'sports', 'games', 'toys']
+      : (c == 'home' || c == 'tools' || c == 'furniture')
+        ? ['home', 'tools', 'furniture']
+      : (c == 'clothing' || c == 'clothes')
+        ? ['clothing', 'clothes']
+      : (c == 'shoes_bags' || c == 'shoes')
+        ? ['shoes_bags', 'shoes']
+      : (c == 'beauty' || c == 'perfume' || c == 'cosmetics')
+        ? ['beauty', 'perfume', 'cosmetics']
+      : (c == 'supermarket' || c == 'food' || c == 'groceries' || c == 'school')
+        ? ['supermarket', 'food', 'groceries', 'school']
+      : [c];
+    }
+    function isMyCategory(c) {
+      return isCatMgr() && myCat() != null && c in catAliases(myCat());
+    }
+
+    function pvExists(otp) {
+      return otp is string && exists(/databases/$(database)/documents/pickup_verifications/$(otp));
+    }
+    function pvData(otp) {
+      return get(/databases/$(database)/documents/pickup_verifications/$(otp)).data;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  ADMINS
+    // ═══════════════════════════════════════════════
+    match /admins/{u} {
+      allow read: if signedIn() && (myUid() == u || isSuperAdmin());
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  USERS
+    // ═══════════════════════════════════════════════
+    match /users/{u} {
+      allow read: if signedIn();
+      allow create: if isSuperAdmin() || (myUid() == u && !('role' in request.resource.data));
+      allow update: if isSuperAdmin() || (
+        myUid() == u &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name','phone','email','address','avatar','fcmToken','fcmTokenUpdatedAt','platform',
+          'lastSeen','lastActiveAt','lastActiveDate','lastWelcomeAt','preferences','locale',
+          'notif_prefs','updatedAt','loyaltyPoints','referredBy','uid',
+          'webPushSubscription','webPushUpdatedAt','webPushUA',
+          'welcomeCoupon','welcomeCouponIssued','welcomeCouponIssuedAt','notifOrders','phoneVerified',
+          // ★ توثيق الهوية (KYC) — يكتبها العميل بنفسه
+          'idFrontUrl','idBackUrl','idType','idStatus','idSubmittedAt'
+        ]) &&
+        // العميل لا يستطيع توثيق نفسه: idStatus المسموح من العميل هو pending فقط
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['idStatus']) ||
+          request.resource.data.idStatus == 'pending'
+        )
+      );
+      allow delete: if isSuperAdmin();
+
       match /{sub=**} {
-        allow read, write: if isSignedIn() && request.auth.uid == uid;
+        allow read: if signedIn() && (myUid() == u || isSuperAdmin());
+        allow write: if isSuperAdmin() || myUid() == u;
       }
     }
 
-    match /orders/{id} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && (!('status' in request.resource.data) || request.resource.data.status == 'pending');
-      allow update, delete: if isStaff();
+    // ═══════════════════════════════════════════════
+    //  PRODUCTS
+    // ═══════════════════════════════════════════════
+    match /products/{id} {
+      allow read: if true;
+      allow create: if isSuperAdmin()
+        || isMyCategory(request.resource.data.category);
+      allow update: if isSuperAdmin()
+        || (isCatMgr() && isMyCategory(resource.data.category) && isMyCategory(request.resource.data.category));
+      allow delete: if isSuperAdmin()
+        || (isCatMgr() && isMyCategory(resource.data.category));
     }
 
-    match /bookings/{id} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isStaff());
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isStaff();
+    // ═══════════════════════════════════════════════
+    //  REVIEWS
+    // ═══════════════════════════════════════════════
+    match /reviews/{id} {
+      // الكل يقرأ
+      allow read: if true;
+      // المستخدم المسجل ينشئ تقييم
+      allow create: if signedIn() && request.resource.data.userId == myUid();
+      // صاحب التقييم أو السوبر أدمن يعدل/يحذف
+      allow update, delete: if signedIn() && (
+        resource.data.userId == myUid() || isSuperAdmin()
+      );
     }
 
-    match /chats/{uid} {
-      allow read: if isOwner(uid) || isStaff();
-      allow create: if isOwner(uid);
-      allow update: if isOwner(uid) || isStaff();
+    // ═══════════════════════════════════════════════
+    //  CONFIG & PUBLIC
+    // ═══════════════════════════════════════════════
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || isBookingsMgr();
+    }
+    match /banners/{id} { allow read: if true; allow write: if isSuperAdmin(); }
+    match /brands/{id} { allow read: if true; allow write: if isSuperAdmin(); }
+    match /cats/{id} { allow read: if true; allow write: if isSuperAdmin(); }
+    match /categories/{id} { allow read: if true; allow write: if isSuperAdmin(); }
+    match /pays/{id} { allow read: if true; allow write: if isSuperAdmin(); }
+    match /delivery/{id} { allow read: if true; allow write: if isSuperAdmin(); }
+
+    // ═══════════════════════════════════════════════
+    //  SUPPLIERS / BALANCES
+    // ═══════════════════════════════════════════════
+    match /suppliers/{id} {
+      allow read: if isSuperAdmin() || isDeliveryMgr() || isCatMgr();
+      allow write: if isSuperAdmin();
+    }
+    match /sups/{id} {
+      allow read: if isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+    match /balances/{id} {
+      allow read: if isSuperAdmin() || isAccountant();
+      allow write: if isSuperAdmin();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  NOTIFICATIONS
+    // ═══════════════════════════════════════════════
+    match /notifications/{id} {
+      allow read: if signedIn() && (
+        resource.data.userId == myUid() ||
+        isSuperAdmin() || isEmployee()
+      );
+      allow create: if signedIn();
+      allow update: if signedIn() && (resource.data.userId == myUid() || isSuperAdmin());
       allow delete: if isSuperAdmin();
+    }
+    match /admin_notifications/{id} { allow read, write: if isSuperAdmin(); }
+    match /push_queue/{id} {
+      allow read, update, delete: if isSuperAdmin();
+      allow create: if signedIn();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  ORDERS
+    // ═══════════════════════════════════════════════
+    match /orders/{orderId} {
+      allow read: if signedIn() && (
+        resource.data.userId == myUid() ||
+        resource.data.customerId == myUid() ||
+        resource.data.deliveryMgrId == myUid() ||
+        isSuperAdmin() || isEmployee()
+      );
+
+      allow create: if isRealUser() && (
+        request.resource.data.userId == myUid() ||
+        request.resource.data.customerId == myUid() ||
+        isSuperAdmin()
+      ) && (
+        !('status' in request.resource.data) || request.resource.data.status == 'pending'
+      );
+
+      allow update: if
+        isSuperAdmin() ||
+
+        (isCatMgr() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'categories','items','categoryStatus','workflowStatus','fulfillmentStage','updatedAt',
+            'catManagerNotes','confirmedAt','rejectedAt',
+            'status','confirmedBy','rejectedBy','rejectReason',
+            'catManagerId','catManagerEmail'
+          ])
+        ) ||
+
+        (isDeliveryMgr() && (
+          !('deliveryMgrId' in resource.data) ||
+          resource.data.deliveryMgrId == null ||
+          resource.data.deliveryMgrId == myUid()
+        )) ||
+
+        (isAccountant() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'fulfillmentStage','workflowStatus','completedAt','completedBy',
+            'refundStatus','refundedAt','updatedAt','accountantReviewStatus',
+            'receiptSentToAccountantAt','receiptId'
+          ])
+        ) ||
+
+        (
+          signedIn() &&
+          request.resource.data.__pvOTP is string &&
+          pvExists(request.resource.data.__pvOTP) &&
+          pvData(request.resource.data.__pvOTP).orderId == orderId &&
+          pvData(request.resource.data.__pvOTP).used != true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'fulfillmentStage','workflowStatus','deliveredAt','codCollected',
+            'codAmount','codCollectedAt','pickupPointDeliveryAt','receivedByCustomer',
+            'returnPendingAt','returnReason','returnInitiatedAt','returnFromPickupPoint',
+            '__pvOTP'
+          ])
+        );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  PAYMENTS
+    // ═══════════════════════════════════════════════
+    match /payments/{id} {
+      allow read: if signedIn() && (
+        resource.data.customerId == myUid() ||
+        resource.data.userId == myUid() ||
+        isSuperAdmin() || isAccountant()
+      );
+      allow create: if signedIn() && (
+        request.resource.data.customerId == myUid() ||
+        request.resource.data.userId == myUid() ||
+        isSuperAdmin() || isAccountant()
+      );
+      allow update, delete: if isSuperAdmin() || isAccountant();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  COMMISSIONS
+    // ═══════════════════════════════════════════════
+    match /commissions/{id} {
+      allow read: if signedIn() && (
+        resource.data.employeeId == myUid() ||
+        resource.data.userId == myUid() ||
+        isSuperAdmin() || isAccountant()
+      );
+      allow create, update, delete: if isSuperAdmin() || isAccountant();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  LOGS
+    // ═══════════════════════════════════════════════
+    match /activity_log/{id} {
+      allow read: if isSuperAdmin() || isEmployee();
+      allow create: if signedIn();
+      allow update, delete: if isSuperAdmin();
+    }
+    match /audit_log/{id} {
+      allow read: if isSuperAdmin();
+      allow create: if signedIn();
+      allow update, delete: if false;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  TRANSACTIONS (Accountant)
+    // ═══════════════════════════════════════════════
+    match /transactions/{id} {
+      allow read, create, update, delete: if isSuperAdmin() || isAccountant();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  COUPONS
+    // ═══════════════════════════════════════════════
+    match /coupons/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == myUid()
+        && request.resource.data.used == false;
+      allow update: if isSuperAdmin() || (
+        signedIn()
+        && resource.data.ownerUid == myUid()
+        && resource.data.used != true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedAt','usedBy'])
+      );
+      allow delete: if isSuperAdmin();
+    }
+    match /coupon_usage/{id} {
+      allow read: if signedIn() && (id.matches(myUid() + '_.*') || isSuperAdmin());
+      allow write: if isSuperAdmin();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  POINTS REQUESTS
+    // ═══════════════════════════════════════════════
+    match /points_requests/{id} {
+      allow read: if signedIn() && (
+        resource.data.userId == myUid() ||
+        isSuperAdmin() || isAccountant()
+      );
+      allow create: if signedIn()
+        && request.resource.data.userId == myUid()
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isSuperAdmin() || isAccountant();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  LISTINGS
+    // ═══════════════════════════════════════════════
+    match /listings/{id} {
+      allow read: if true;
+      allow create: if signedIn() && (
+        (request.resource.data.sellerId is string && request.resource.data.sellerId == myUid()) ||
+        request.resource.data.userId == myUid() ||
+        request.resource.data.ownerId == myUid()
+      );
+      allow update, delete: if signedIn() && (
+        (resource.data.sellerId is string && resource.data.sellerId == myUid()) ||
+        resource.data.userId == myUid() ||
+        resource.data.ownerId == myUid() ||
+        isSuperAdmin()
+      );
+    }
+
+    // ═══════════════════════════════════════════════
+    //  BOOKINGS
+    // ═══════════════════════════════════════════════
+    match /bookings/{id} {
+      allow read: if signedIn() && (
+        resource.data.userId == myUid() ||
+        resource.data.customerId == myUid() ||
+        isSuperAdmin() || isBookingsMgr()
+      );
+      allow create: if isRealUser() && (
+        request.resource.data.userId == myUid() ||
+        request.resource.data.customerId == myUid()
+      );
+      allow update, delete: if isSuperAdmin() || isBookingsMgr();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  CHATS
+    // ═══════════════════════════════════════════════
+    match /chats/{u} {
+      allow read: if signedIn() && (myUid() == u || isSuperAdmin());
+      allow create: if signedIn() && myUid() == u;
+      allow update: if signedIn() && (myUid() == u || isSuperAdmin());
+      allow delete: if isSuperAdmin();
+
       match /messages/{msgId} {
-        allow read: if isOwner(uid) || isStaff();
-        allow create: if isOwner(uid) || isStaff();
+        allow read: if signedIn() && (myUid() == u || isSuperAdmin());
+        allow create: if signedIn() && (myUid() == u || isSuperAdmin());
         allow update, delete: if isSuperAdmin();
       }
     }
 
-    match /{document=**} { allow read, write: if false; }
+    // ═══════════════════════════════════════════════
+    //  PICKUP VERIFICATIONS
+    // ═══════════════════════════════════════════════
+    match /pickup_verifications/{otp} {
+      allow get: if signedIn();
+      allow list: if isSuperAdmin() || isDeliveryMgr();
+      allow create: if isSuperAdmin() || isDeliveryMgr();
+      allow update: if signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'used','action','usedAt'
+        ]);
+      allow delete: if isSuperAdmin() || isDeliveryMgr();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  RECEIPTS (For Accountant)
+    // ═══════════════════════════════════════════════
+    match /receipts/{id} {
+      allow read: if signedIn() && (
+        resource.data.deliveryMgrId == myUid() ||
+        isSuperAdmin() || isAccountant()
+      );
+      allow create: if isSuperAdmin() || isDeliveryMgr();
+      allow update, delete: if isSuperAdmin() || isAccountant();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  EMPLOYEE MESSAGES
+    // ═══════════════════════════════════════════════
+    match /employee_messages/{id} {
+      allow read: if signedIn() && (
+        resource.data.toUid == myUid() ||
+        resource.data.fromUid == myUid() ||
+        isSuperAdmin()
+      );
+      allow create: if isSuperAdmin() || isEmployee();
+      allow update: if signedIn() && (resource.data.toUid == myUid() || isSuperAdmin());
+      allow delete: if isSuperAdmin();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  DEFAULT DENY
+    // ═══════════════════════════════════════════════
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }
-"
