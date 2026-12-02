@@ -12768,7 +12768,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
   
   validateSelection:function(){
     var p = APP.currentProd;
-    if (p && p.sizes && p.sizes.length && !APP.selectedSize) {
+    if (p && ((p.sizes && p.sizes.length) || (p.kidSizes && p.kidSizes.length)) && !APP.selectedSize) {
       APP.toast('⚠️ اختر المقاس أولاً');
       return false;
     }
@@ -24425,7 +24425,7 @@ if (window.APP.products && window.APP.products.length) {
         if (descEl) descEl.style.display = "none";
       }
       // المقاسات (إذا كانت مصفوفة فارغة)
-      if ((!p.sizes || p.sizes.length === 0) && (!p.shoeSizes || p.shoeSizes.length === 0)) {
+      if ((!p.sizes || p.sizes.length === 0) && (!p.shoeSizes || p.shoeSizes.length === 0) && (!p.kidSizes || p.kidSizes.length === 0)) {
         var sizesEl = document.getElementById("det-new-sizes-section");
         if (sizesEl) sizesEl.style.display = "none";
       }
@@ -24556,7 +24556,8 @@ if (window.APP.products && window.APP.products.length) {
 
       var rams = (p.ramOptions || p.ram || []).slice();
       var storages = (p.storageOptions || p.storage || []).slice();
-      var hasSizes = (p.sizes && p.sizes.length > 0) || (p.shoeSizes && p.shoeSizes.length > 0);
+      var kidSizes = (p.kidSizes || []).slice();
+      var hasSizes = (p.sizes && p.sizes.length > 0) || (p.shoeSizes && p.shoeSizes.length > 0) || kidSizes.length > 0;
       var hasAny = hasSizes || rams.length > 0 || storages.length > 0;
 
       if (!sizesSection || !sizesContainer) return;
@@ -24612,6 +24613,22 @@ if (window.APP.products && window.APP.products.length) {
           });
           if (i === 0) { chip.classList.add('selected'); window.APP.selectedSize = s; }
           wrap.appendChild(chip);
+        });
+      }
+      // مقاسات الأطفال (أسبوع - 12 سنة)
+      if (kidSizes.length > 0) {
+        sizesContainer.appendChild(makeSub('👶 مقاس العمر'));
+        var wrapKid = makeWrap();
+        sizesContainer.appendChild(wrapKid);
+        kidSizes.forEach(function(s, i) {
+          var chip = makeChip(s, function() {
+            wrapKid.querySelectorAll('.chz-det-size-option').forEach(function(o){ o.classList.remove('selected'); });
+            this.classList.add('selected');
+            window.APP.selectedSize = s;
+            if (typeof window.APP.updateSummary === 'function') window.APP.updateSummary();
+          });
+          if (i === 0) { chip.classList.add('selected'); window.APP.selectedSize = s; }
+          wrapKid.appendChild(chip);
         });
       }
       // مقاسات الأحذية
