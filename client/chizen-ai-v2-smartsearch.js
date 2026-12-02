@@ -13,7 +13,13 @@
     'أحذية':   ['حذاء', 'أحذية', 'shoe', 'shoes'],
     'قميص':    ['قميص', 'قمصان', 'shirt', 'tshirt', 'تيشيرت'],
     'فستان':   ['فستان', 'فساتين', 'dress'],
-    'ساعة':    ['ساعة', 'ساعات', 'watch'],
+    'ساعة':    ['ساعة', 'ساعات', 'watch', 'watches'],
+    'ساعات':   ['ساعة', 'ساعات', 'watch', 'watches'],
+    'جوالات':  ['جوال', 'هاتف', 'phone', 'smartphone'],
+    'هواتف':   ['جوال', 'هاتف', 'phone', 'smartphone'],
+    'لابتوبات':['لابتوب', 'حاسوب', 'laptop'],
+    'فساتين':  ['فستان', 'فساتين', 'dress'],
+    'ملابس':   ['ملابس', 'قميص', 'تيشيرت', 'shirt', 'clothing'],
     'حقيبة':   ['حقيبة', 'حقيبة يد', 'bag', 'handbag'],
     'شنطة':    ['حقيبة', 'شنطة', 'bag'],
     'جوال':    ['جوال', 'هاتف', 'phone', 'smartphone', 'آيفون', 'سامسونج', 'iphone', 'samsung'],
@@ -52,7 +58,8 @@
     var keys = [];
     tokens.forEach(function (tok) {
       for (var syn in SYNONYMS) {
-        if (tok.indexOf(syn) !== -1 || syn.indexOf(tok) !== -1) {
+        // المطابقة العكسية فقط للكلمات الطويلة (تمنع "لي"/"هو" من جلب نتائج خاطئة)
+        if (tok.indexOf(syn) !== -1 || (tok.length >= 3 && syn.indexOf(tok) !== -1)) {
           SYNONYMS[syn].forEach(function (s) {
             if (keys.indexOf(s) === -1) keys.push(s);
           });
@@ -85,13 +92,6 @@
       if (hay.indexOf(k.toLowerCase()) !== -1) score += 10;
     });
 
-    // قسم
-    var cat = p.category || '';
-    var aliases = CATEGORY_ALIASES[cat] || [];
-    aliases.forEach(function (a) {
-      if (keys.some(function (k) { return k.indexOf(a) !== -1 || a.indexOf(k) !== -1; })) score += 15;
-    });
-
     // نطاق السعر
     if (priceRange) {
       var price = Number(p.price) || 0;
@@ -110,22 +110,42 @@
     return score;
   }
 
-  // البحث الرئيسي
+  // بحث مُهيكل — يرجع المنتجات نفسها (تستخدمه إجابات AI الفورية)
+  window.__chizenSmartSearchProducts = function (query, limit) {
+    try {
+      var products = (window.APP && window.APP.products) ? window.APP.products : [];
+      if (!products.length) return [];
+
+      var keys = extractKeywords(query);
+      if (!keys.length) return [];
+      var priceRange = extractPriceRange(query);
+
+      // limitation keeps this instant even with large catalogs
+      var pool = products.length > 2500 ? products.slice(0, 2500) : products;
+      var scored = pool
+        .map(function (p) { return { p: p, s: scoreProduct(p, keys, priceRange) }; })
+        .filter(function (x) { return x.s > 5; })
+        .sort(function (a, b) { return b.s - a.s; });
+
+      // استبعاد النتائج الضعيفة مقارنة بأفضل نتيجة (تمنع منتجات غير ذات صلة)
+      if (scored.length > 1) {
+        var cutoff = Math.max(8, scored[0].s * 0.3);
+        scored = scored.filter(function (x) { return x.s >= cutoff; });
+      }
+      return scored.slice(0, limit || 8);
+    } catch (e) {
+      console.warn('[smartsearch] error:', e);
+      return [];
+    }
+  };
+
+  // البحث النصي (سياق للنماذج الخارجية)
   window.__chizenSmartSearch = function (query) {
     try {
       var products = (window.APP && window.APP.products) ? window.APP.products : [];
       if (!products.length) return '';
 
-      var keys = extractKeywords(query);
-      if (!keys.length) return '';
-      var priceRange = extractPriceRange(query);
-
-      var scored = products
-        .map(function (p) { return { p: p, s: scoreProduct(p, keys, priceRange) }; })
-        .filter(function (x) { return x.s > 5; })
-        .sort(function (a, b) { return b.s - a.s; })
-        .slice(0, 8);
-
+      var scored = window.__chizenSmartSearchProducts(query, 8);
       if (!scored.length) {
         return 'لا توجد منتجات في المتجر تطابق البحث عن "' + query + '" (إجمالي ' + products.length + ' منتج متوفر).';
       }
@@ -137,7 +157,7 @@
         lines.push(
           (i + 1) + '. ' + (p.name || '—') +
           ' | ماركة: ' + (p.brand || '—') +
-          ' | سعر: ' + (Number(p.price) || 0).toFixed(0) + ' ر.س' +
+          ' | سعر: ' + (Number(p.price) || 0).toFixed(0) + ' YER' +
           ' | قسم: ' + (p.category || '—') +
           ' | ' + (stock > 0 ? 'متوفر (' + stock + ')' : 'نفذ')
         );
