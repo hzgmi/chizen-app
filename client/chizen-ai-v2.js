@@ -478,18 +478,20 @@
     return (window.APP && window.APP.products) ? window.APP.products : [];
   }
 
-  function inStock(p) { return Number(p.stock) > 0; }
+  // المتجر لا يعتمد على حقل stock للإتاحة (كثير من المنتجات stock=0 ومع ذلك تُباع)،
+  // لذلك نعتبر المنتج متوفراً إلا إذا أُشير صراحةً لعدم توفره.
+  function inStock(p) { return p.available !== false && p.soldOut !== true; }
 
   function productLine(p, i) {
     return (i + 1) + '. ' + (p.name || '—') +
       (p.brand ? ' — ' + p.brand : '') +
       '\n   💵 ' + money(p.price) +
-      (inStock(p) ? ' · ✅ متوفر' : ' · ⛔ نفذ حالياً');
+      (inStock(p) ? '' : ' · ⛔ غير متوفر');
   }
 
   function resultsAnswer(list) {
     var lines = list.map(productLine);
-    return 'وجدت لك ' + list.length + ' منتج:\n' + lines.join('\n') +
+    return 'وجدت لك ' + countLabel(list.length) + ':\n' + lines.join('\n') +
       '\n\nافتح المنتج من صفحة القسم لاختيار المقاس واللون وإضافته للسلة.';
   }
 
@@ -585,7 +587,7 @@
       return 'لم أجد منتجات متوفرة في هذا النطاق السعري' + (catKey ? ' داخل ' + CATS[catKey].ar : '') +
         '. جرّب نطاقاً أوسع أو اسألني عن قسم معين.';
     }
-    return 'وجدت ' + pool.length + ' منتج في هذا النطاق:\n' + pool.map(productLine).join('\n');
+    return 'وجدت ' + countLabel(pool.length) + ' في هذا النطاق:\n' + pool.map(productLine).join('\n');
   }
 
   function giftAnswer(products, range) {

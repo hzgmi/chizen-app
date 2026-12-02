@@ -104,9 +104,6 @@
     // غالي/فاخر
     if (keys.indexOf('__EXPENSIVE__') !== -1 && Number(p.price) >= 800) score += 15;
 
-    // مخزون
-    if (Number(p.stock) > 0) score += 3;
-
     return score;
   }
 
@@ -153,13 +150,13 @@
       var lines = ['منتجات المتجر المطابقة للبحث عن "' + query + '":'];
       scored.forEach(function (x, i) {
         var p = x.p;
-        var stock = Number(p.stock);
+        var available = p.available !== false && p.soldOut !== true;
         lines.push(
           (i + 1) + '. ' + (p.name || '—') +
           ' | ماركة: ' + (p.brand || '—') +
           ' | سعر: ' + (Number(p.price) || 0).toFixed(0) + ' YER' +
           ' | قسم: ' + (p.category || '—') +
-          ' | ' + (stock > 0 ? 'متوفر (' + stock + ')' : 'نفذ')
+          ' | ' + (available ? 'متوفر' : 'غير متوفر')
         );
       });
       lines.push('إجمالي منتجات المتجر: ' + products.length + '. استخدم هذه البيانات للإجابة بدقة.');
