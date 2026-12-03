@@ -103,7 +103,9 @@ html[data-theme="light"] .quantity-input { color: #0f172a; }
 .btn-add-cart:hover { background: #2a1b40; }
 .btn-buy-now { background: #ec2a79; color: white; border: none; width: 100%; height: 48px; border-radius: 12px; font-weight: 700; font-size: 15px; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 12px rgba(236,42,121,0.25); }
 .btn-buy-now:hover { background: #d61f68; }
-.toast { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%) translateY(20px); background: #10b981; color: white; padding: 10px 20px; border-radius: 30px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 25px rgba(16,185,129,0.3); opacity: 0; visibility: hidden; transition: all 0.3s ease; z-index: 1000; display: flex; align-items: center; gap: 8px; }
+.toast { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%) translateY(20px); background: #10b981; color: white; padding: 10px 20px; border-radius: 30px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 25px rgba(16,185,129,0.3); opacity: 0; visibility: hidden; transition: all 0.3s ease; z-index: 1000; display: flex; align-items: center; gap: 8px; } 
+.toast.error { background: linear-gradient(135deg,#ff4d6d,#dc2626); box-shadow: 0 10px 25px rgba(220,38,38,.35); }
+.toast.success { background: linear-gradient(135deg,#00d4a0,#00f5d4); color: #00251c; box-shadow: 0 10px 25px rgba(0,212,160,.35); }
 .toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
 @media (max-width: 400px) { .current-price { font-size: 26px; } .product-title { font-size: 16px; } .specs-features-grid { grid-template-columns: 1fr; } }
 </style>
@@ -331,9 +333,12 @@ html[data-theme="light"] .quantity-input { color: #0f172a; }
     if (parseInt(input.value) === 1) document.getElementById('btnMinus').disabled = true;
   };
 
-  window.showToast = function(msg) {
+  window.showToast = function(msg, type) {
     var toast = document.getElementById('toast');
-    toast.querySelector('span').textContent = msg;
+    var txtEl = toast.querySelector('span') || toast;
+    txtEl.textContent = msg;
+    var ty = type === 'error' ? 'error' : (type === 'success' ? 'success' : 'success');
+    toast.className = 'toast ' + ty;
     toast.classList.add('show');
     setTimeout(function() { toast.classList.remove('show'); }, 2500);
   };

@@ -937,6 +937,10 @@ input,textarea{-webkit-user-select:text;user-select:text;}
 .pt-ta{font-size:14px;font-weight:900;color:var(--gn);}
 .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(100px);background:rgba(7,23,71,.95);border:1.5px solid var(--bd);color:var(--cr);padding:12px 20px;border-radius:12px;font-size:13px;font-weight:700;z-index:2000;opacity:0;transition:all .3s;max-width:90%;text-align:center;pointer-events:none;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.error{background:linear-gradient(135deg,#ff4d6d,#dc2626);color:#fff;border-color:transparent;}
+.toast.success{background:linear-gradient(135deg,#00d4a0,#00f5d4);color:#00251c;border-color:transparent;}
+.toast.info{background:rgba(7,23,71,.95);color:var(--cr);border-color:var(--bd);}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 .btn-p{padding:16px;background:var(--grad);color:#fff;border:none;border-radius:14px;font-family:'Tajawal',sans-serif;font-weight:900;font-size:15px;cursor:pointer;width:100%;}
 .btn-c{flex:1;padding:16px;background:transparent;border:2px solid var(--pk);border-radius:14px;color:var(--pl);font-family:'Tajawal',sans-serif;font-weight:900;font-size:14px;cursor:pointer;}
 .btn-b{flex:2;padding:16px;background:var(--grad);border:none;border-radius:14px;color: #1f2937; font-family:'Tajawal',sans-serif;font-weight:900;font-size:14px;cursor:pointer;}
@@ -12929,7 +12933,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     this.__payCurrency = cur;
     this.updateCheckoutTotals();
     this.renderPayCurrencyButtons();
-    if (this.toast) this.toast('💳 عملة الدفع: ' + cur);
+    if (this.toast) this.toast('✅ تم اختيار عملة الدفع: ' + cur, 'suc');
   },
   convertFromYER:function(yer, cur){
     var r = this.getRates(), v = Number(yer) || 0;
@@ -13936,7 +13940,15 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   },
   subConfirm:function(){this.closeDlg();if(window._confirmCb)window._confirmCb(true);},
   
-  toast:function(msg){var t=document.getElementById('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(window._tt);window._tt=setTimeout(function(){t.classList.remove('show');},2500);}
+  toast:function(msg,type){
+    var t=document.getElementById('toast');if(!t)return;
+    t.textContent=msg;
+    var ty=type==='err'||type==='error'?'error':(type==='suc'||type==='success'?'success':'info');
+    t.classList.remove('show');
+    t.className='toast '+ty;
+    t.classList.add('show');
+    clearTimeout(window._tt);window._tt=setTimeout(function(){t.classList.remove('show');},2500);
+  },
 };
 
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}

@@ -14,7 +14,7 @@
     type = type || 'err';
     // 1) APP.toast (دالة مضمونة في chizen.html)
     if (window.APP && typeof window.APP.toast === 'function') {
-      try { window.APP.toast(msg); return; } catch(e) {}
+      try { window.APP.toast(msg, type); return; } catch(e) {}
     }
     // 2) window.toast إن كانت دالة
     if (typeof window.toast === 'function') {
