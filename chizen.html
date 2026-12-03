@@ -12081,13 +12081,12 @@ var APP={
     }
     
     if(!list){
-      // v59: stable order (newest first, then by name)
-      list = this.products.slice().sort(function(a, b){
-        var ta = a.createdAt && a.createdAt.seconds ? a.createdAt.seconds : 0;
-        var tb = b.createdAt && b.createdAt.seconds ? b.createdAt.seconds : 0;
-        if (ta !== tb) return tb - ta;
-        return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
-      });
+      // Randomize order on each app entry/load
+      list = this.products.slice();
+      for (var _ri = list.length - 1; _ri > 0; _ri--) {
+        var _rj = Math.floor(Math.random() * (_ri + 1));
+        var _rt = list[_ri]; list[_ri] = list[_rj]; list[_rj] = _rt;
+      }
     }
     if(!list.length){
         c.innerHTML='<div class="empty-state"><div class="empty-icon">🛍️</div><div class="empty-title">لا توجد منتجات حالياً</div><div class="empty-sub">تفقدنا قريباً، نعمل على إضافة منتجات رائعة لك!</div></div>';
