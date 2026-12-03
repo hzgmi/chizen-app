@@ -12163,6 +12163,7 @@ var APP={
   },
   
   renderFlash:function(){
+    if (window.__chzRefreshFlash) { try { window.__chzRefreshFlash(); return; } catch(e) {} }
     var c=document.getElementById('flash-c');
     if(!c) {
       console.warn('[FLASH] #flash-c not found');
@@ -24074,7 +24075,7 @@ body #sc-home #flash-c .flash-card {
       out += '<div class="currency-box"><div class="currency-row"><span><span class="currency-symbol sym-sar">﷼</span> SAR</span><strong>' + sar.toFixed(2) + '</strong></div><div class="currency-row"><span><span class="currency-symbol sym-usd">$</span> USD</span><strong>' + usd.toFixed(2) + '</strong></div></div>';
       out += '<div class="progress-container"><div class="progress-bar" style="width:' + progress + '%;"></div></div>';
       out += '<div class="sold-text">' + limitedBadge + '<span class="stock-count">بقي ' + rem + ' قطع</span></div>';
-      out += '<button class="btn-add-flash-cart" onclick="event.stopPropagation(); APP.addCart(\'' + (p.id||'') + '\', 1); if(APP.toast) APP.toast(\'✅ أضيف للسلة\', 'suc');">🛒 أضف للسلة</button>';
+      out += '<button class="btn-add-flash-cart" onclick="event.stopPropagation(); APP.addCart(\'' + (p.id||'') + '\', 1); if(APP.toast) APP.toast(\'✅ أضيف للسلة\', \'suc\');">🛒 أضف للسلة</button>';
       out += '</div>';
     });
     
