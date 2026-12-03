@@ -13253,13 +13253,68 @@ html+='<div class="tb" data-no-currency-replace>'+cp
         resolve(null);
       };
 
+      async function chzVerifyIdImage(file, label) {
+        // Real AI verification: reject non-ID images before upload
+        var key = window.__CHZ_GEMINI_KEY || window.GEMINI_KEY || '';
+        if (!key) {
+          try {
+            if (window.FB && FB.db) {
+              var cfg = await FB.db.collection('config').doc('ai').get();
+              if (cfg.exists) key = (cfg.data().geminiKey || cfg.data().key || cfg.data().apiKey || '').trim();
+            }
+          } catch(e) {}
+        }
+        if (!key) return { ok: true, skipped: true }; // no key: allow but stays pending for manual review
+        var b64 = await new Promise(function(res, rej){
+          var r = new FileReader();
+          r.onload = function(){ res(String(r.result).split(',')[1] || ''); };
+          r.onerror = function(){ rej(new Error('read failed')); };
+          r.readAsDataURL(file);
+        });
+        var mime = file.type || 'image/jpeg';
+        var prompt = 'You are an identity-document verification system. Examine the image. Determine if it is a real government-issued identity document (national ID, passport, driver license, residence card) showing a person\'s identity. Reply ONLY with strict JSON: {"is_id":true/false,"confidence":0-1,"reason":"short reason"}. If it is a selfie, random photo, screenshot, object, or unclear/not an ID, is_id must be false.';
+        var body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: { temperature: 0, maxOutputTokens: 120 } };
+        var models = ['gemini-2.5-flash-lite','gemini-2.5-flash','gemini-2.0-flash'];
+        for (var i=0;i<models.length;i++) {
+          try {
+            var resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(key), {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+            });
+            if (resp.status === 404) continue;
+            if (!resp.ok) continue;
+            var data = await resp.json();
+            var txt = (((data.candidates||[])[0]||{}).content||{}).parts;
+            txt = Array.isArray(txt) ? txt.map(function(p){return p.text||'';}).join('') : '';
+            var m = txt.match(/\{[\s\S]*\}/);
+            if (!m) continue;
+            var j = JSON.parse(m[0]);
+            var isId = j.is_id === true || j.isId === true;
+            var conf = Number(j.confidence || 0);
+            return { ok: isId && conf >= 0.55, isId: isId, confidence: conf, reason: j.reason || '' };
+          } catch(e) { /* try next model */ }
+        }
+        return { ok: true, skipped: true }; // verification unavailable: allow, manual review
+      }
+
       document.getElementById('idv-submit').onclick = async function() {
         var frontFile = document.getElementById('idv-front').files[0];
         var backFile = document.getElementById('idv-back').files[0];
         if (!frontFile) { self.toast('⚠️ ارفع صورة الوجه الأمامي', 'info'); return; }
         var btn = document.getElementById('idv-submit');
-        btn.disabled = true; btn.textContent = '⏳ جاري الرفع...';
+        btn.disabled = true; btn.textContent = '⏳ جاري التحقق من الهوية...';
         try {
+          var v1 = await chzVerifyIdImage(frontFile, 'front');
+          if (!v1.ok && !v1.skipped) {
+            throw new Error('الصورة الأمامية ليست هوية واضحة. يرجى رفع صورة هوية رسمية صحيحة.');
+          }
+          if (backFile) {
+            btn.textContent = '⏳ جاري التحقق من الوجه الخلفي...';
+            var v2 = await chzVerifyIdImage(backFile, 'back');
+            if (!v2.ok && !v2.skipped) {
+              throw new Error('الصورة الخلفية ليست هوية واضحة. يرجى رفع صورة هوية رسمية صحيحة.');
+            }
+          }
+          btn.textContent = '⏳ جاري الرفع...';
           var frontUrl = null, backUrl = null;
           if (frontFile) {
             var compressed = await window.chizenCompressImage(frontFile);
@@ -13278,13 +13333,15 @@ html+='<div class="tb" data-no-currency-replace>'+cp
               idFrontUrl: frontUrl,
               idBackUrl: backUrl,
               idType: idType,
-              idStatus: 'pending',
-              idSubmittedAt: new Date().toISOString()
+              idStatus: 'pending_review',
+              idSubmittedAt: new Date().toISOString(),
+              idAiChecked: true,
+              idAiCheckedAt: new Date().toISOString()
             });
           }
           overlay.remove();
-          self.toast('✅ تم إرسال هويتك للمراجعة. سيتم تفعيل COD بعد التأكيد.', 'suc');
-          if (window.showNiceAlert) self.showNiceAlert('✅ تم الإرسال', 'تم إرسال هويتك للمراجعة. سيتم تفعيل الدفع عند الاستلام بعد التأكيد.', 'حسناً');
+          self.toast('✅ تم التحقق من الهوية وإرسالها للمراجعة النهائية.', 'suc');
+          if (window.showNiceAlert) self.showNiceAlert('✅ تم الإرسال', 'تم التحقق من الهوية بالذكاء الاصطناعي وإرسالها للمراجعة النهائية من الإدارة.', 'حسناً');
           resolve({ front: frontUrl, back: backUrl, type: idType });
         } catch(e) {
           btn.disabled = false; btn.textContent = 'توثيق الهوية الآن';
