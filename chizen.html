@@ -510,7 +510,7 @@ APP.renderRelatedProducts = function(currentProduct) {
                     <div onclick="APP.openProduct('${p.id}')" style="min-width: 120px; width: 120px; background: #f4f6fa; border-radius: 10px; overflow: hidden; padding-bottom: 8px;">
                         <img src="${p.img||p.image||''}" style="width: 100%; height: 100px; object-fit: cover;">
                         <div style="color: #fff; font-size: 11px; padding: 5px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.name}</div>
-                        <div style="color: #D81B60; font-size: 12px; font-weight: bold; padding: 2px 8px;">${p.price} ر.س</div>
+                        <div style="color: #D81B60; font-size: 12px; font-weight: bold; padding: 2px 8px;">${p.price} YER</div>
                     </div>
                 `).join('')}
             </div>
@@ -9094,7 +9094,7 @@ html:not([data-theme="light"]) .tvl-form select option {
     <div class="cm-field"><label>الوصف *</label><textarea id="cm-f-desc" rows="4" placeholder="اكتب وصفاً دقيقاً: الحالة، المميزات، أي عيوب..."></textarea></div>
 
     <div class="cm-row">
-      <div class="cm-field"><label>السعر (ر.س) *</label><input id="cm-f-price" type="number" placeholder="5000" min="1"></div>
+      <div class="cm-field"><label>السعر (YER) *</label><input id="cm-f-price" type="number" placeholder="5000" min="1"></div>
       <div class="cm-field"><label>المدينة *</label><input id="cm-f-city" type="text" placeholder="عدن / صنعاء..."></div>
     </div>
 
@@ -9365,6 +9365,21 @@ html:not([data-theme="light"]) .tvl-form select option {
         <span id="co-total" data-no-currency-replace style="font-size:20px;font-weight:900;background:linear-gradient(135deg,#ec4899,#8b5cf6);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">0 YER</span>
       </div>
       <div id="co-currency-box" data-no-currency-replace style="margin-top:8px;"></div>
+
+      <!-- ═══ عملة الدفع (الأساس YER) ═══ -->
+      <div id="co-pay-currency" data-no-currency-replace style="margin-top:14px;padding:12px;border-radius:14px;background:var(--chz-bg2);border:1px solid var(--chz-border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:12px;font-weight:900;color:var(--chz-text);">💳 عملة الدفع</span>
+          <span style="font-size:10px;color:var(--chz-sub);font-weight:700;">الأسعار أساسها YER</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+          <button id="co-cur-YER" type="button" onclick="APP.setPayCurrency('YER')" style="padding:10px 4px;border-radius:10px;border:1.5px solid var(--chz-border);background:var(--chz-bg2);color:var(--chz-text);font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;">✓ YER</button>
+          <button id="co-cur-SAR" type="button" onclick="APP.setPayCurrency('SAR')" style="padding:10px 4px;border-radius:10px;border:1.5px solid var(--chz-border);background:var(--chz-bg2);color:var(--chz-text);font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;">SAR</button>
+          <button id="co-cur-USD" type="button" onclick="APP.setPayCurrency('USD')" style="padding:10px 4px;border-radius:10px;border:1.5px solid var(--chz-border);background:var(--chz-bg2);color:var(--chz-text);font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;">USD</button>
+        </div>
+        <div id="co-pay-amount" style="margin-top:10px;text-align:center;font-size:14px;font-weight:900;color:var(--chz-text);">0 YER</div>
+        <div id="co-pay-hint" style="margin-top:4px;text-align:center;font-size:10px;color:var(--chz-sub);font-weight:700;">حوّل المبلغ بعملة الدفع المختارة ثم ارفع الإيصال</div>
+      </div>
     </div>
 
     <!-- ═══ رفع الإيصال ═══ -->
@@ -9515,7 +9530,7 @@ html:not([data-theme="light"]) .tvl-form select option {
     <div class="pt-hi">💎</div>
     <div class="pt-hn" id="pt-num">0</div>
     <div class="pt-hl"><span data-i18n="points.unit" data-i18n-ar="نقطة ولاء">نقطة ولاء</span></div>
-    <div class="pt-hv" id="pt-val">= 0 ر.س خصم</div>
+    <div class="pt-hv" id="pt-val">= 0 YER خصم</div>
   </div>
 
   <!-- الأزرار الثلاثة -->
@@ -9568,19 +9583,19 @@ html:not([data-theme="light"]) .tvl-form select option {
           <div style="font-size: 22px;">🥉</div>
           <div style="font-size: 16px; font-weight: 900; color: #fff; margin: 5px 0;">100</div>
           <div style="font-size: 10px; color: rgba(255,255,255,0.9);">نقطة</div>
-          <div style="font-size: 13px; font-weight: bold; color: #FFD700; margin-top: 5px;">10 ر.س</div>
+          <div style="font-size: 13px; font-weight: bold; color: #FFD700; margin-top: 5px;">1,350 YER</div>
         </div>
         <div class="pts-package" onclick="selectPointsPackage(300, 25)" style="background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); border-radius: 14px; padding: 15px 8px; text-align: center; cursor: pointer; transition: all 0.3s;">
           <div style="font-size: 22px;">🥈</div>
           <div style="font-size: 16px; font-weight: 900; color: #fff; margin: 5px 0;">300</div>
           <div style="font-size: 10px; color: rgba(255,255,255,0.9);">نقطة</div>
-          <div style="font-size: 13px; font-weight: bold; color: #FFD700; margin-top: 5px;">25 ر.س</div>
+          <div style="font-size: 13px; font-weight: bold; color: #FFD700; margin-top: 5px;">3,375 YER</div>
         </div>
         <div class="pts-package" onclick="selectPointsPackage(600, 50)" style="background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); border-radius: 14px; padding: 15px 8px; text-align: center; cursor: pointer; transition: all 0.3s;">
           <div style="font-size: 22px;">🥇</div>
           <div style="font-size: 16px; font-weight: 900; color: #fff; margin: 5px 0;">600</div>
           <div style="font-size: 10px; color: rgba(255,255,255,0.9);">نقطة</div>
-          <div style="font-size: 13px; font-weight: bold; color: #FFD700; margin-top: 5px;">50 ر.س</div>
+          <div style="font-size: 13px; font-weight: bold; color: #FFD700; margin-top: 5px;">6,750 YER</div>
         </div>
       </div>
       <div style="margin-top: 15px; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 12px; font-size: 11px; color: #fff; text-align: center; line-height: 1.6;">
@@ -11238,7 +11253,7 @@ var APP={
             '<div style="font-size:14px;font-weight:900;color:var(--pk-text);">' + c.name + '</div>' +
             '<div style="font-size:11px;color:var(--pk-muted);margin-top:4px;">⏱ ' + (c.deliveryTime || 'حسب الدولة') + '</div>' +
           '</div>' +
-          '<div style="font-size:13px;font-weight:900;color:#fbbf24;">' + (c.shippingFee ? c.shippingFee + ' ر.س' : 'مجاني') + '</div>' +
+          '<div style="font-size:13px;font-weight:900;color:#fbbf24;">' + (c.shippingFee ? c.shippingFee + ' YER' : 'مجاني') + '</div>' +
           '</div>';
       });
       html += '</div></div></div>';
@@ -11316,7 +11331,7 @@ var APP={
     if (sd) sd.style.display = 'block';
     if (sc) sc.textContent = cityName;
     if (sf) {
-      sf.textContent = (Number(fee) > 0) ? Number(fee) + ' ر.س' : 'مجاني';
+      sf.textContent = (Number(fee) > 0) ? Number(fee) + ' YER' : 'مجاني';
       sf.style.color = (Number(fee) > 0) ? '#fbbf24' : '#10b981';
     }
     if (st) st.textContent = time || 'حسب الدولة';
@@ -11364,6 +11379,9 @@ var APP={
 
   setPaymentMethod:function(method){
     window.APP.selectedPaymentMethod = method;
+    if (method === 'cod') {
+      try { localStorage.setItem('chizen_pay_currency', 'YER'); } catch(e){}
+    }
     // إظهار/إخفاء بنك إذا لزم الأمر
     var bankList = document.getElementById('bank-list');
     if (bankList) {
@@ -11376,42 +11394,58 @@ var APP={
       var receiptLabel = receiptInput.previousElementSibling;
       if (receiptLabel) receiptLabel.style.display = (method === 'bank') ? 'flex' : 'none';
     }
+    if (this.updateCheckoutTotals) this.updateCheckoutTotals();
   },
 
   updateCheckoutTotals:function(){
-    // حساب المجموع الفرعي
-    var sub = 0;
-    if (this.cart && this.cart.length) {
-      var self = this;
-      this.cart.forEach(function(item) {
-        var p = self.getProduct ? self.getProduct(item.id) : null;
-        if (p) sub += (Number(p.price) || 0) * (Number(item.qty) || 1);
-      });
-    }
-    
-    // حساب الشحن
-    var ship = 0;
-    var country = window.APP.selectedCountry;
-    if (country === 'INTL') {
-      ship = Number(window.APP.intlShippingFee) || 0;
-    } else if (country === 'YEMEN') {
-      ship = 0; // مجاني
-    } else {
-      ship = 0; // داخل عدن مجاني
-    }
-    
-    var total = sub + ship;
-    
-    // تحديث العناصر في الصفحة
+    var t = this.computeCheckout();
     var coSub = document.getElementById('co-sub');
     var coShip = document.getElementById('co-ship');
     var coTotal = document.getElementById('co-total');
-    if (coSub) coSub.textContent = sub.toLocaleString('en') + ' ر.س';
+    if (coSub) coSub.textContent = this.fmtYER(t.sub) + ' YER';
     if (coShip) {
-      coShip.textContent = ship > 0 ? ship + ' ر.س' : 'مجاني';
-      coShip.style.color = ship > 0 ? '#fbbf24' : '#10b981';
+      coShip.textContent = t.ship > 0 ? this.fmtYER(t.ship) + ' YER' : 'مجاني';
+      coShip.style.color = t.ship > 0 ? '#fbbf24' : '#10b981';
     }
-    if (coTotal) coTotal.textContent = total.toLocaleString('en') + ' ر.س';
+    if (coTotal) coTotal.textContent = this.fmtYER(t.total) + ' YER';
+
+    // معادل الإجمالي بعملات أخرى (يظل الأساس YER)
+    var coBox = document.getElementById('co-currency-box');
+    if (coBox) coBox.innerHTML = this.renderCurrencyBox(t.total, {style:'margin:0;'});
+
+    // عملة الدفع المختارة
+    var payCur = this.getPayCurrency();
+    if (this.selectedPaymentMethod === 'cod') payCur = 'YER';
+    this.__payCurrency = payCur;
+    this.renderPayCurrencyButtons();
+
+    var payAmt = document.getElementById('co-pay-amount');
+    if (payAmt) {
+      if (payCur === 'YER') {
+        payAmt.innerHTML = '<span style="color:var(--chz-text);">' + this.fmtYER(t.total) + ' YER</span>';
+      } else {
+        payAmt.innerHTML = '<span style="color:#ec4899;">' + this.fmtPayAmount(t.total, payCur) + '</span>' +
+          '<span style="font-size:11px;color:var(--chz-sub);font-weight:700;"> ≈ ' + this.fmtYER(t.total) + ' YER</span>';
+      }
+    }
+    var hint = document.getElementById('co-pay-hint');
+    if (hint) {
+      hint.textContent = (this.selectedPaymentMethod === 'cod')
+        ? 'الدفع عند الاستلام نقداً بالريال اليمني'
+        : 'حوّل المبلغ بعملة الدفع المختارة ثم ارفع الإيصال';
+    }
+
+    // تحديث رسالة التأكيد البنكية بنفس العملة
+    if (this.selectedBank) {
+      var msg = document.getElementById('bank-confirm-msg');
+      var bank = this.selectedBank;
+      var bankName = (bank && typeof bank === 'object') ? (bank.name || bank.id) : bank;
+      if (msg && bankName) {
+        msg.style.display = 'block';
+        msg.textContent = '✅ ' + bankName + ' — حوّل ' + this.fmtPayAmount(t.total, payCur) +
+          (payCur !== 'YER' ? ' (≈ ' + this.fmtYER(t.total) + ' YER)' : '');
+      }
+    }
   },
 
   selectCountry:function(country){
@@ -12066,8 +12100,8 @@ var APP={
       var _priceYER = (p.priceYER != null) ? p.priceYER : (p.price || 0);
       var _oldPrice = p.old ? Number(p.old) : 0;
 
-      // حساب SAR و USD (تحويل من YER)
-      var _rates = { SAR: 135, USD: 505 };
+      // حساب SAR و USD (تحويل من YER) — نفس معدلات الإعدادات دائماً
+      var _rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
       var _sar = (p.priceSAR != null) ? p.priceSAR : (_priceYER / _rates.SAR);
       var _usd = (p.priceUSD != null) ? p.priceUSD : (_priceYER / _rates.USD);
 
@@ -12149,7 +12183,7 @@ var APP={
       return;
     }
 
-    var rates = { SAR: 135, USD: 505 };
+    var rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
 
     var html = '';
     items.forEach(function(p){
@@ -12476,11 +12510,12 @@ var APP={
     var reviews = p.reviews || 0;
     document.getElementById('det-rate').innerHTML='⭐ '+rating+' ('+reviews+')';
     
-    // السعر (مع العملات)
+    // السعر (مع العملات) — الأساس YER ودائماً بنفس معدلات الإعدادات
+    var _rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
     var priceYER = Number(p.price) || 0;
-    var priceSAR = Number(p.priceSAR) || (priceYER / 350);
-    var priceUSD = Number(p.priceUSD) || (priceYER / 1300);
-    var oldPrice = Number(p.oldPrice) || 0;
+    var priceSAR = Number(p.priceSAR) || (priceYER / _rates.SAR);
+    var priceUSD = Number(p.priceUSD) || (priceYER / _rates.USD);
+    var oldPrice = Number(p.oldPrice) || Number(p.old) || 0;
     
     var priceHtml = '';
     if (oldPrice > 0 && oldPrice > priceYER) {
@@ -12847,6 +12882,71 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     if (usd <= 0) usd = 505;
     return { SAR: sar, USD: usd };
   },
+  // ═══ عملة الدفع (الأساس دائماً YER) ═══
+  currencySymbols:{ YER:'ر.ي', SAR:'ر.س', USD:'$' },
+  getPayCurrency:function(){
+    var c = 'YER';
+    try { c = localStorage.getItem('chizen_pay_currency') || 'YER'; } catch(e){}
+    return (c === 'SAR' || c === 'USD') ? c : 'YER';
+  },
+  setPayCurrency:function(cur){
+    if (this.selectedPaymentMethod === 'cod') cur = 'YER';
+    if (cur !== 'SAR' && cur !== 'USD') cur = 'YER';
+    try { localStorage.setItem('chizen_pay_currency', cur); } catch(e){}
+    this.__payCurrency = cur;
+    this.updateCheckoutTotals();
+    this.renderPayCurrencyButtons();
+    if (this.toast) this.toast('💳 عملة الدفع: ' + cur);
+  },
+  convertFromYER:function(yer, cur){
+    var r = this.getRates(), v = Number(yer) || 0;
+    if (cur === 'SAR') return v / r.SAR;
+    if (cur === 'USD') return v / r.USD;
+    return v;
+  },
+  fmtPayAmount:function(yer, cur){
+    if (cur === 'SAR') return (Math.round(this.convertFromYER(yer, 'SAR') * 100) / 100).toFixed(2) + ' SAR';
+    if (cur === 'USD') return (Math.round(this.convertFromYER(yer, 'USD') * 100) / 100).toFixed(2) + ' USD';
+    return this.fmtYER(yer) + ' YER';
+  },
+  renderPayCurrencyButtons:function(){
+    var cur = this.getPayCurrency();
+    if (this.selectedPaymentMethod === 'cod') cur = 'YER';
+    ['YER','SAR','USD'].forEach(function(c){
+      var b = document.getElementById('co-cur-' + c);
+      if (!b) return;
+      var active = (c === cur);
+      b.style.border = active ? '2px solid #ec4899' : '1.5px solid var(--chz-border)';
+      b.style.background = active ? 'linear-gradient(135deg,rgba(236,72,153,0.15),rgba(139,92,246,0.15))' : 'var(--chz-bg2)';
+      b.style.color = active ? '#ec4899' : 'var(--chz-text)';
+      b.style.fontWeight = active ? '900' : '800';
+      b.textContent = (active ? '✓ ' : '') + c;
+    });
+  },
+  computeCheckout:function(){
+    var sub = 0, self = this;
+    (this.cart || []).forEach(function(item){
+      var p = self.getProduct ? self.getProduct(item.id) : null;
+      if (p) sub += (Number(p.price) || 0) * (Number(item.qty) || 1);
+    });
+    var disc = 0;
+    if (this.appliedCoupon) {
+      var v = Number(this.appliedCoupon.value) || 0;
+      disc = this.appliedCoupon.type === 'percent' ? Math.floor(sub * (v / 100)) : v;
+    }
+    var S = window.CHIZEN_SETTINGS || {};
+    var ship = 0;
+    var country = this.selectedCountry || 'ADEN';
+    if (country === 'INTL') {
+      ship = Number(this.intlShippingFee) || 0;
+    } else {
+      var fee = (S._loaded && S.shippingFee != null) ? Number(S.shippingFee) : (Number(this.shipping && this.shipping.fee) || 0);
+      var freeAbove = (S._loaded && S.freeShippingAbove != null) ? Number(S.freeShippingAbove) : (Number(this.shipping && this.shipping.freeAbove) || 0);
+      if (sub > 0 && (!freeAbove || sub < freeAbove)) ship = fee;
+    }
+    var total = Math.max(0, sub - disc + ship);
+    return { sub: sub, discount: disc, ship: ship, total: total, country: country };
+  },
   fmtYER:function(n){ return Math.round(Number(n)||0).toLocaleString('en'); },
   fmtCur:function(n){ var x = Number(n)||0; return (Math.round(x*100)/100).toFixed(2); },
   renderCurrencyBox:function(yer, opts){
@@ -12915,7 +13015,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     // 1) ضع الكود فوراً (بدون انتظار)
     var inp = document.getElementById('coupon-in');
     if (inp) inp.value = code;
-    this.showCouponMsg('✅ كود جاهز (' + value + ' ر.س) — اضغط تطبيق', '#10b981');
+    this.showCouponMsg('✅ كود جاهز (' + value + ' YER) — اضغط تطبيق', '#10b981');
 
     // 2) احفظ في الخلفية
     var self = this;
@@ -13179,14 +13279,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     this.renderBanks();
     try{var s=localStorage.getItem('chizen_last_pickup');if(s&&!this.selectedPickup)this.selectPickup(s);}catch(e){}
     if(this.state.user){var n=document.getElementById('co-name');if(n)n.value=this.state.user.name||'';}
-    var sub=this.cartTotal();
-    var disc=0;if(this.appliedCoupon){disc=this.appliedCoupon.type==='percent'?Math.floor(sub*(this.appliedCoupon.value/100)):Number(this.appliedCoupon.value)||0;}
-    var shipF=0;if(sub>0&&(!this.shipping.freeAbove||sub<this.shipping.freeAbove))shipF=Number(this.shipping.fee)||0;
-    var total=Math.max(0,sub-disc+shipF);
-    var coSub=document.getElementById('co-sub'); if(coSub) coSub.textContent=this.fmtYER(sub)+' YER';
-    var coShip=document.getElementById('co-ship'); if(coShip) coShip.textContent=(shipF===0?'مجاني':this.fmtYER(shipF)+' YER');
-    var coTot=document.getElementById('co-total'); if(coTot) coTot.textContent=this.fmtYER(total)+' YER';
-    var coBox=document.getElementById('co-currency-box'); if(coBox) coBox.innerHTML=this.renderCurrencyBox(total,{style:'margin:0;'});
+    this.updateCheckoutTotals();
     this.navigate('checkout',true);
   },
   
@@ -13257,8 +13350,11 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     document.querySelectorAll('.bank').forEach(function(b, i){ if (banks[i] && banks[i].id === id) b.classList.add('selected'); });
     var msg = document.getElementById('bank-confirm-msg');
     if (msg && bank) {
+      var t = this.computeCheckout();
+      var cur = (this.selectedPaymentMethod === 'cod') ? 'YER' : this.getPayCurrency();
       msg.style.display = 'block';
-      msg.textContent = '✅ تم اختيار ' + bank.name + '. يرجى تحويل المبلغ إلى الحساب المذكور.';
+      msg.textContent = '✅ تم اختيار ' + bank.name + ' — حوّل ' + this.fmtPayAmount(t.total, cur) +
+        (cur !== 'YER' ? ' (≈ ' + this.fmtYER(t.total) + ' YER)' : '') + ' إلى الحساب المذكور.';
     }
   },
   
@@ -13287,10 +13383,10 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     
     // 5. تجهيز البيانات
     var oid="CH-"+Date.now().toString().slice(-8);
-    var sub=this.cartTotal();
-    var disc=0;if(this.appliedCoupon){disc=this.appliedCoupon.type==="percent"?Math.floor(sub*(this.appliedCoupon.value/100)):this.appliedCoupon.value;}
-    var shipF=0;if(sub>0&&(!this.shipping.freeAbove||sub<this.shipping.freeAbove))shipF=this.shipping.fee||0;
-      var total=Math.max(0,sub-disc+shipF);
+    var _t = this.computeCheckout();
+    var sub=_t.sub, disc=_t.discount, shipF=_t.ship, total=_t.total;
+    var payCur = isCod ? 'YER' : this.getPayCurrency();
+    var payAmount = (payCur === 'YER') ? Math.round(total) : (Math.round(this.convertFromYER(total, payCur) * 100) / 100);
       // ★ COD: ID verification for high-value orders
       if (isCod) {
         var codThreshold = APP.codThreshold || 150000;
@@ -13432,10 +13528,12 @@ html+='<div class="tb" data-no-currency-replace>'+cp
         customerName: name, name: name, phone: phone, pickup: pickup,
         bank: isCod ? 'cod' : this.selectedBank,
         subtotal: sub, discount: disc, shipping: shipF, total: total,
+        currency: 'YER', totalYER: total,
+        payCurrency: payCur, payAmount: payAmount,
         items: JSON.parse(JSON.stringify(this.cart)),
         status: "pending",
         workflowStatus: "awaiting_verification",
-        payment: { status: isCod ? "cod" : "pending", method: isCod ? "cod" : bankName, bankId: bankId, bankName: bankName, receiptUrl: receiptUrl, idPhotoUrl: idPhotoUrl, verifiedBy: null, verifiedAt: null, note: "" },
+        payment: { status: isCod ? "cod" : "pending", method: isCod ? "cod" : bankName, bankId: bankId, bankName: bankName, currency: payCur, amount: payAmount, amountYER: total, totalYER: total, receiptUrl: receiptUrl, idPhotoUrl: idPhotoUrl, verifiedBy: null, verifiedAt: null, note: "" },
         categories: {}, allCategoriesConfirmed: false, sentToCustomer: false,
         categoryStatus: {}, categoryNotes: {}, categoryConfirmedBy: {}, categoryConfirmedAt: {}
       };
@@ -13458,7 +13556,8 @@ html+='<div class="tb" data-no-currency-replace>'+cp
       this.cart = []; this.appliedCoupon = null; this.saveCart(); this.updateCartB();
       var self2 = this;
       setTimeout(function() {
-        self2.toast(isCod ? "✓ دفعك عند الاستلام — بانتظار تأكيد طلبك" : "✓ تم استلام طلبك — بانتظار المراجعة");
+        var _payLine = isCod ? ("✓ دفعك عند الاستلام: " + self2.fmtPayAmount(total, 'YER')) : ("✓ تم استلام طلبك — المطلوب: " + self2.fmtPayAmount(total, payCur));
+        self2.toast(_payLine + " — بانتظار المراجعة");
         self2.goTab("orders");
         if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; btn.style.background = ""; btn.style.pointerEvents = ""; }
       }, 1400);
@@ -13562,7 +13661,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
             '<div style="font-weight:900; color:#6A1B9A;">#' + esc((o.id || '').substring(0, 8)) + '</div>' +
             '<div style="background:#fef3c7; color:#d97706; padding:4px 10px; border-radius:10px; font-size:11px; font-weight:bold;">' + statusText + '</div>' +
           '</div>' +
-          '<div style="color:#6b7280; font-size:13px;">' + (o.total || 0) + ' ر.س · ' + ic + ' منتج</div>' +
+          '<div style="color:#6b7280; font-size:13px;">' + Number(o.total || 0).toLocaleString('en') + ' YER · ' + ic + ' منتج</div>' +
         '</div>';
       }).join('');
     } catch(e) {
@@ -13660,7 +13759,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   renderPoints:function(){
     var p=this.state.loyaltyPoints||0;
     var n=document.getElementById('pt-num');if(n)n.textContent=p;
-    var v=document.getElementById('pt-val');if(v)v.textContent='= '+Math.floor(p/10)+' ر.س خصم';
+    var v=document.getElementById('pt-val');if(v)v.textContent='= '+Math.floor(p/10)+' YER خصم';
     var tx=this.getPointsTx();
     var c=document.getElementById('pt-list');
     if(c)c.innerHTML=tx.length?tx.slice().reverse().map(function(t){return '<div class="pt-t"><div class="pt-ti">'+(t.amount>0?'⬆️':'⬇️')+'</div><div class="pt-tinf"><div class="pt-tt">'+esc(t.title)+'</div></div><div class="pt-ta">'+(t.amount>0?'+':'')+esc(t.amount)+'</div></div>';}).join(''):'<div style="text-align:center;padding:30px;color:var(--mt);">لا توجد حركات</div>';
@@ -13847,7 +13946,7 @@ window.renderCategoryProducts = function(catKey, catName) {
                     return '<div class="p-card" onclick="App.openProduct(\''+p.id+'\')">' +
                            '<img src="'+(p.image||'')+'" onerror="this.src=\'https://via.placeholder.com/150\'">' +
                            '<div class="p-name">'+p.name+'</div>' +
-                           '<div class="p-price">'+p.price+' ر.س</div></div>';
+                           '<div class="p-price">'+p.price+' YER</div></div>';
                 }).join('');
             }
             // تحديث عنوان الصفحة
@@ -13936,7 +14035,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<div class="p-card" onclick="APP.openProduct(\''+p.id+'\')">' +
                     '<img src="'+(p.img||p.image)+'" onerror="this.src=\'https://via.placeholder.com/150\'">' +
                     '<div class="p-name">'+p.name+'</div>' +
-                    '<div class="p-price">'+p.price+' ر.س</div></div>'
+                    '<div class="p-price">'+p.price+' YER</div></div>'
                 ).join('');
             }
         });
@@ -14404,7 +14503,7 @@ window.addEventListener('load', function() {
       </div>
       <div class="pts-info-row">
         <span class="pts-info-label">السعر:</span>
-        <span class="pts-info-value price" id="modal-price-info">10 ر.س</span>
+        <span class="pts-info-value price" id="modal-price-info">1,350 YER</span>
       </div>
     </div>
     
@@ -14439,12 +14538,14 @@ window.addEventListener('load', function() {
   
   window.selectedPointsPackage = { points: 0, price: 0 };
   
-  window.selectPointsPackage = function(points, price) {
-    window.selectedPointsPackage = { points: points, price: price };
+  window.selectPointsPackage = function(points, priceSAR) {
+    var rate = (window.APP && APP.getRates) ? APP.getRates().SAR : 135;
+    var priceYER = Math.round((Number(priceSAR) || 0) * rate);
+    window.selectedPointsPackage = { points: points, price: priceYER, priceSAR: priceSAR, currency: 'YER' };
     var pts = document.getElementById('modal-package-info');
     var prc = document.getElementById('modal-price-info');
     if (pts) pts.textContent = points + ' نقطة';
-    if (prc) prc.textContent = price + ' ر.س';
+    if (prc) prc.textContent = priceYER.toLocaleString('en') + ' YER';
     var r = document.getElementById('pts-receipt-input');
     var n = document.getElementById('pts-notes-input');
     if (r) r.value = '';
@@ -14522,6 +14623,8 @@ window.addEventListener('load', function() {
         userEmail: FB.currentUser.email || '',
         points: pkg.points,
         price: pkg.price,
+        currency: 'YER',
+        priceSAR: pkg.priceSAR || null,
         receiptUrl: imgData.url,
         notes: notesInput ? notesInput.value.trim() : '',
         status: 'pending',
@@ -17785,7 +17888,7 @@ document.addEventListener('keydown', function(e) {
     // 4.1) العملة — استبدال "ر.س" في كل السطور المرئية
     var symbol = getSymbol();
     document.querySelectorAll('.price-c').forEach(function(el) {
-      el.textContent = symbol;
+      el.textContent = 'YER';
     });
     if (window.__applyCurrencySymbol) window.__applyCurrencySymbol(symbol);
     
@@ -18165,25 +18268,18 @@ document.addEventListener('keydown', function(e) {
     var total = base + delivery;
     if (!total) { preview.style.display = 'none'; return; }
     preview.style.display = 'block';
-    var html = '<div class="pp-row"><span>💰 السعر التقريبي</span><b>' + (window.formatPrice ? formatPrice(total) : total + ' ر.س') + '</b></div>';
+    var html = '<div class="pp-row"><span>💰 السعر التقريبي</span><b>' + (window.formatPrice ? formatPrice(total) : total + ' YER') + '</b></div>';
     if (delivery > 0) {
-      html += '<div class="pp-detail">الرحلة: ' + (window.formatPrice ? formatPrice(base) : base + ' ر.س') + '</div>';
-      html += '<div class="pp-detail">التوصيل: ' + (window.formatPrice ? formatPrice(delivery) : delivery + ' ر.س') + '</div>';
+      html += '<div class="pp-detail">الرحلة: ' + (window.formatPrice ? formatPrice(base) : base + ' YER') + '</div>';
+      html += '<div class="pp-detail">التوصيل: ' + (window.formatPrice ? formatPrice(delivery) : delivery + ' YER') + '</div>';
     }
     html += '<div class="pp-note">💡 هذا سعر تقريبي — سنؤكد السعر النهائي بعد المراجعة</div>';
     preview.innerHTML = html;
   };
 
-  // ═══ 2) تنسيق السعر بالعملة ═══
+  // ═══ 2) تنسيق السعر — الأساس دائماً YER ═══
   window.formatPrice = function(amount) {
-    var currency = 'ر.س';
-    try {
-      if (window.CHIZEN_SETTINGS && window.CHIZEN_SETTINGS.currency) {
-        var symbols = {SAR: 'ر.س', YER: 'ر.ي', USD: '$', AED: 'د.إ'};
-        currency = symbols[window.CHIZEN_SETTINGS.currency] || 'ر.س';
-      }
-    } catch(e) {}
-    return amount.toLocaleString('ar-EG') + ' ' + currency;
+    return Number(amount || 0).toLocaleString('ar-EG') + ' YER';
   };
 
   // ═══ 3) إضافة عنصر السعر التقريبي في كل نموذج ═══
@@ -18234,7 +18330,7 @@ document.addEventListener('keydown', function(e) {
           pp.setAttribute('data-ready', '1');
           pp.innerHTML =
             '<div style="font-size:11px;color:var(--mt);margin-bottom:6px;">💰 السعر التقديري</div>' +
-            '<div style="font-size:22px;font-weight:900;color:#10b981;">' + (window.formatPrice ? window.formatPrice(price) : price + ' ر.س') + '</div>' +
+            '<div style="font-size:22px;font-weight:900;color:#10b981;">' + (window.formatPrice ? window.formatPrice(price) : price + ' YER') + '</div>' +
             '<div style="font-size:10px;color:var(--mt);margin-top:6px;">⚠️ تقديري — السعر النهائي بعد المراجعة</div>';
         } else {
           pp.setAttribute('data-ready', '0');
@@ -18287,7 +18383,7 @@ document.addEventListener('keydown', function(e) {
           
           // ✅ الحقول الجديدة
           estimatedPrice: estimatedPrice,
-          currency: (window.CHIZEN_SETTINGS && window.CHIZEN_SETTINGS.currency) || 'SAR',
+          currency: 'YER',
           
           // حالة عرض السعر
           priceQuote: {
@@ -18488,7 +18584,7 @@ document.addEventListener('keydown', function(e) {
     }
     function formatPrice(n) {
       if (window.formatPrice) return window.formatPrice(n);
-      return n.toLocaleString('ar-EG') + ' ر.س';
+      return n.toLocaleString('ar-EG') + ' YER';
     }
 
     // ═══ 2) tvlSwitch ═══
@@ -18954,7 +19050,7 @@ document.addEventListener('keydown', function(e) {
 
   function get(id){ var el = document.getElementById(id); return el ? (el.value || '').trim() : ''; }
   function num(id){ var v = get(id); var n = parseInt(v); return isNaN(n) ? 0 : n; }
-  function fmt(n){ return (window.formatPrice ? window.formatPrice(n) : n.toLocaleString('ar-EG') + ' ر.س'); }
+  function fmt(n){ return (window.formatPrice ? window.formatPrice(n) : n.toLocaleString('ar-EG') + ' YER'); }
 
   // ═══ PRICING TABLES ═══
   var FLIGHTS = {
@@ -19261,7 +19357,7 @@ document.addEventListener('keydown', function(e) {
         if (icon) icon.textContent = s.icon;
         var orderId = o.orderNumber || ('#' + active.id.slice(-6));
         var total = (o.total || 0).toLocaleString('ar-EG');
-        if (sub) sub.textContent = s.label + ' · ' + orderId + ' · ' + total + ' ر.س';
+        if (sub) sub.textContent = s.label + ' · ' + orderId + ' · ' + total + ' YER';
         strip.classList.add('on');
       })
       .catch(function(e){ console.warn('[track]', e.message); });
@@ -19302,7 +19398,7 @@ document.addEventListener('keydown', function(e) {
     if (title) title.textContent = demo ? 'تتبع طلبك (تجريبي)' : 'تتبع طلبك';
     var orderId = o.orderNumber || ('#' + String(id).slice(-6));
     var total = (o.total || 0).toLocaleString('ar-EG');
-    if (sub) sub.textContent = s.label + ' · ' + orderId + ' · ' + total + ' ر.س';
+    if (sub) sub.textContent = s.label + ' · ' + orderId + ' · ' + total + ' YER';
     strip.classList.remove('demo');
     if (demo) strip.classList.add('demo');
     strip.classList.add('on');
@@ -19400,7 +19496,7 @@ document.addEventListener('keydown', function(e) {
     if (title) title.textContent = demo ? 'تتبع طلبك (تجريبي)' : 'تتبع طلبك';
     var orderId = o.orderNumber || ('#' + String(id).slice(-6));
     var total = (o.total || 0).toLocaleString('ar-EG');
-    if (sub) sub.textContent = s.label + ' · ' + orderId + ' · ' + total + ' ر.س';
+    if (sub) sub.textContent = s.label + ' · ' + orderId + ' · ' + total + ' YER';
     strip.classList.remove('demo');
     if (demo) strip.classList.add('demo');
     strip.classList.add('on');
@@ -19682,7 +19778,7 @@ document.addEventListener('keydown', function(e) {
           '<div class="prod-i">' + imgHtml + fallbackHtml + '</div>' +
           '<div class="prod-inf">' +
           '<div class="prod-n">' + esc(l.title || "") + '</div>' +
-          '<div class="pr"><span class="price">' + (l.price||0).toLocaleString("ar-EG") + '</span><span class="price-c">ر.س</span></div>' +
+          '<div class="pr"><span class="price">' + (l.price||0).toLocaleString("ar-EG") + '</span><span class="price-c">YER</span></div>' +
           '<div class="cm-city-line">📍 ' + esc(l.city || "") + '</div>' +
           '</div></div>';
     }).join("");
@@ -19969,7 +20065,7 @@ document.addEventListener('keydown', function(e) {
       '<div class="cm-detail-img"><img id="cm-main-img" src="' + esc(validImages[0]) + '" onerror="' + onerr + '"></div>' +
       thumbsHTML +
       '<div class="cm-detail-body"><div class="cm-detail-title">' + esc(l.title||"") + '</div>' +
-      '<div class="cm-detail-price">' + (l.price||0).toLocaleString("ar-EG") + ' <small>ر.س</small></div>' +
+      '<div class="cm-detail-price">' + (l.price||0).toLocaleString("ar-EG") + ' <small>YER</small></div>' +
       (extra ? '<div class="cm-detail-meta">' + extra + '<span>📍 ' + esc(l.city||"") + '</span></div>' : '') +
       '<div class="cm-detail-desc">' + esc(l.description||"") + '</div>' +
       '<div class="cm-detail-seller"><div class="cm-detail-seller-label">البائع</div><div class="cm-detail-seller-name">' + esc(l.sellerName||"مستخدم") + '</div></div>' +
@@ -20066,7 +20162,7 @@ document.addEventListener('keydown', function(e) {
               '<div class="cm-mine-img"><img src="' + imgSrc + '" onerror="this.src=APP.cmPlaceholder"><div class="cm-mine-status st-' + st + '">' + stLabel + '</div></div>' +
               '<div class="cm-mine-info">' +
                 '<div class="cm-mine-title">' + esc(l.title || '') + '</div>' +
-                '<div class="cm-mine-price">' + (l.price||0).toLocaleString('ar-EG') + ' <small>ر.س</small></div>' +
+                '<div class="cm-mine-price">' + (l.price||0).toLocaleString('ar-EG') + ' <small>YER</small></div>' +
                 '<div class="cm-mine-date">📅 ' + dateStr + '</div>' +
               '</div>' +
             '</div>' +
@@ -20683,7 +20779,7 @@ document.addEventListener('keydown', function(e) {
             (prodsHTML ? '<div class="ord-card-products">' + prodsHTML + '</div>' : '') +
             '<div class="ord-card-summary">' +
               '<div class="ord-card-count">' + totalQty + ' منتج</div>' +
-              '<div class="ord-card-total">' + (o.total||0).toLocaleString('ar-EG') + ' <small>ر.س</small></div>' +
+              '<div class="ord-card-total">' + (o.total||0).toLocaleString('ar-EG') + ' <small>YER</small></div>' +
             '</div>' +
           '</div>' +
           '<div class="ord-card-arrow">عرض التفاصيل <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></div>' +
@@ -20727,19 +20823,19 @@ document.addEventListener('keydown', function(e) {
           '<div class="ord-product-img">' + (img ? '<img src="' + esc(img) + '" onerror="this.style.display=\'none\'">' : '') + '</div>' +
           '<div class="ord-product-info">' +
             '<div class="ord-product-name">' + esc(item.name || 'منتج') + '</div>' +
-            '<div class="ord-product-meta">' + (item.qty||1) + ' × ' + (item.price||0).toLocaleString('ar-EG') + ' ر.س</div>' +
+            '<div class="ord-product-meta">' + (item.qty||1) + ' × ' + (item.price||0).toLocaleString('ar-EG') + ' YER</div>' +
           '</div>' +
-          '<div class="ord-product-price">' + sub.toLocaleString('ar-EG') + ' ر.س</div>' +
+          '<div class="ord-product-price">' + sub.toLocaleString('ar-EG') + ' YER</div>' +
         '</div>';
       });
       prods += '</div>';
 
       var prices = '<div class="ord-detail-section">' +
         '<div class="ord-detail-title">💰 ملخص الدفع</div>' +
-        '<div class="ord-info-row"><span class="ord-info-row-label">المجموع</span><span class="ord-info-row-value">' + (o.subtotal||0).toLocaleString('ar-EG') + ' ر.س</span></div>' +
-        (o.discount > 0 ? '<div class="ord-info-row"><span class="ord-info-row-label">الخصم</span><span class="ord-info-row-value" style="color:#059669;">-' + o.discount.toLocaleString('ar-EG') + ' ر.س</span></div>' : '') +
-        (o.shipping > 0 ? '<div class="ord-info-row"><span class="ord-info-row-label">التوصيل</span><span class="ord-info-row-value">' + o.shipping.toLocaleString('ar-EG') + ' ر.س</span></div>' : '') +
-        '<div class="ord-info-row" style="border-top:1.5px solid rgba(77,140,255,0.15); padding-top:12px; margin-top:6px;"><span class="ord-info-row-label" style="font-size:14px;color:#4D8CFF;font-weight:900;">الإجمالي</span><span class="ord-info-row-value" style="font-size:16px;color:#4D8CFF;">' + (o.total||0).toLocaleString('ar-EG') + ' ر.س</span></div>' +
+        '<div class="ord-info-row"><span class="ord-info-row-label">المجموع</span><span class="ord-info-row-value">' + (o.subtotal||0).toLocaleString('ar-EG') + ' YER</span></div>' +
+        (o.discount > 0 ? '<div class="ord-info-row"><span class="ord-info-row-label">الخصم</span><span class="ord-info-row-value" style="color:#059669;">-' + o.discount.toLocaleString('ar-EG') + ' YER</span></div>' : '') +
+        (o.shipping > 0 ? '<div class="ord-info-row"><span class="ord-info-row-label">التوصيل</span><span class="ord-info-row-value">' + o.shipping.toLocaleString('ar-EG') + ' YER</span></div>' : '') +
+        '<div class="ord-info-row" style="border-top:1.5px solid rgba(77,140,255,0.15); padding-top:12px; margin-top:6px;"><span class="ord-info-row-label" style="font-size:14px;color:#4D8CFF;font-weight:900;">الإجمالي</span><span class="ord-info-row-value" style="font-size:16px;color:#4D8CFF;">' + (o.total||0).toLocaleString('ar-EG') + ' YER</span></div>' +
       '</div>';
 
       var delivery = '';
@@ -22482,7 +22578,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
         '<img class="v336-suggested-img" src="' + esc(p.img) + '" onerror="this.style.opacity=0.3">' +
         '<div class="v336-suggested-info">' +
           '<div class="v336-suggested-name">' + esc(p.name) + '</div>' +
-          '<div class="v336-suggested-price">' + (Number(p.price)||0).toFixed(0) + ' ر.س</div>' +
+          '<div class="v336-suggested-price">' + (Number(p.price)||0).toFixed(0) + ' YER</div>' +
         '</div>' +
       '</div>';
     });
@@ -22692,7 +22788,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
       shuffled.forEach(function(p){
         html += '<div class="v340-prod-mini" data-prod="' + esc(p.id) + '">' +
           '<img class="v340-prod-img" src="' + esc(p.img) + '" onerror="this.style.opacity=0.3">' +
-          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (Number(p.price)||0).toFixed(0) + ' ر.س</div></div></div>';
+          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (Number(p.price)||0).toFixed(0) + ' YER</div></div></div>';
       });
       html += '</div></div>';
     }
@@ -22780,7 +22876,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
       results.slice(0, 30).forEach(function(p){
         html += '<div class="v340-prod" data-prod="' + esc(p.id) + '">' +
           '<img class="v340-prod-img" src="' + esc(p.img) + '" onerror="this.style.opacity=0.3">' +
-          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (Number(p.price)||0).toFixed(0) + ' ر.س</div></div></div>';
+          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (Number(p.price)||0).toFixed(0) + ' YER</div></div></div>';
       });
       html += '</div>';
     }
@@ -22870,11 +22966,11 @@ window.__showLoginModal = function(actionLabel, pendingAction){
       var txt = (preview.textContent || '').trim();
       var isLocked = submit.classList.contains('locked');
       
-      // السعر جاهز إذا: النص موجود، ليس "جاري"، ويحتوي "ر.س" أو رقم
+      // السعر جاهز إذا: النص موجود، ليس "جاري"، ويحتوي "YER" أو "ريال" أو رقم
       var hasRealPrice = txt && 
                           txt.indexOf('جاري') === -1 && 
                           txt.indexOf('تحميل') === -1 && 
-                          (txt.indexOf('ر.س') !== -1 || txt.indexOf('ريال') !== -1);
+                          (txt.indexOf('YER') !== -1 || txt.indexOf('ر.س') !== -1 || txt.indexOf('ريال') !== -1);
       
       // السعر يظهر فقط إذا كان جاهزاً (وليس مجرد "جاري...")
       if (hasRealPrice) {
@@ -23832,7 +23928,7 @@ body #sc-home #flash-c .flash-card {
     
     if (flashItems.length === 0) { c.innerHTML = ''; return; }
     
-    var rates = { SAR: 135, USD: 505 };
+    var rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
     var out = '';
     flashItems.forEach(function(p){
       var py = p.flashPrice || p.priceYER || p.price || 0;
@@ -24527,8 +24623,9 @@ if (window.APP.products && window.APP.products.length) {
 
     // العملات
     var currenciesEl = document.getElementById('det-new-currencies');
-    var priceSAR = Number(p.priceSAR) || (priceYER / 135);
-    var priceUSD = Number(p.priceUSD) || (priceYER / 505);
+    var _r = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
+    var priceSAR = Number(p.priceSAR) || (priceYER / _r.SAR);
+    var priceUSD = Number(p.priceUSD) || (priceYER / _r.USD);
     currenciesEl.innerHTML = 
       '<div><div class="lbl">🇸🇦 سعودي</div><div class="val">' + priceSAR.toFixed(2) + '</div></div>' +
       '<div><div class="lbl">🇺🇸 دولار</div><div class="val">' + priceUSD.toFixed(2) + '</div></div>';
