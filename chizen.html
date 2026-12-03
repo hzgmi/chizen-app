@@ -12877,8 +12877,12 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     var S = window.CHIZEN_SETTINGS || {};
     var R = S.rates || {};
     // الأولوية: sarRate/usdRate الموحّدة، ثم أسعار الجنوب، ثم الافتراضي
-    var sar = Number(S.sarRate) || Number(R.sarSouth) || Number(S.sarSouth) || 135;
-    var usd = Number(S.usdRate) || Number(R.usdSouth) || Number(S.usdSouth) || 505;
+    var sar = Number(S.sarRate) || 0;
+    if (!(sar > 0)) sar = Number(R.sarSouth) || Number(S.sarSouth) || 0;
+    if (!(sar > 0)) sar = 135;
+    var usd = Number(S.usdRate) || 0;
+    if (!(usd > 0)) usd = Number(R.usdSouth) || Number(S.usdSouth) || 0;
+    if (!(usd > 0)) usd = 505;
     if (sar <= 0) sar = 135;
     if (usd <= 0) usd = 505;
     return { SAR: sar, USD: usd };

@@ -653,8 +653,8 @@
   function money(yer) {
     var S = window.CHIZEN_SETTINGS || {};
     var n = Number(yer) || 0;
-    var sar = n / (Number(S.sarRate) || 135);
-    var usd = n / (Number(S.usdRate) || 505);
+    var sar = n / (Number(S.sarRate) || Number((S.rates || {}).sarSouth) || 135);
+    var usd = n / (Number(S.usdRate) || Number((S.rates || {}).usdSouth) || 505);
     var f = function (x) { return (Math.round(x * 100) / 100).toFixed(2); };
     return fmtNum(n) + ' YER (≈ ' + f(sar) + ' SAR / ' + f(usd) + ' USD)';
   }
