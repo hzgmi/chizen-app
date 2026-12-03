@@ -14,13 +14,15 @@ if (!db) {
 console.log('[REVIEWS] db ready:', !!db);
 
   
-window.showToast = function(msg) {
+function showToast(msg, type) {
+  var bg = (type === 'err' || type === 'error') ? '#ef4444' : (type === 'info') ? '#3b82f6' : '#10b981';
   var t = document.createElement('div');
-  t.style.cssText = 'position:fixed;bottom:120px;left:50%;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 20px;border-radius:30px;font-size:13px;font-weight:600;z-index:99999;box-shadow:0 10px 25px rgba(0,0,0,0.3);';
+  t.style.cssText = 'position:fixed;bottom:120px;left:50%;transform:translateX(-50%);background:' + bg + ';color:#fff;padding:10px 20px;border-radius:30px;font-size:13px;font-weight:600;z-index:99999;box-shadow:0 10px 25px rgba(0,0,0,0.3);';
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(function() { t.remove(); }, 3000);
-};
+}
+window.showToast = showToast;
 
   window.selectedRating = 0;
   var myReviewId = null;
@@ -32,7 +34,7 @@ window.showToast = function(msg) {
   function initAuth() {
     if (!window.firebase || !firebase.auth) {
       console.error('[AUTH] Firebase Auth not available');
-      showToast('❌ Firebase Auth غير متاح');
+      showToast('❌ Firebase Auth غير متاح', 'err');
       return;
     }
     var auth = firebase.auth();
@@ -54,7 +56,7 @@ window.showToast = function(msg) {
           if (pendingReview) { pendingReview.userId = currentUserId; doSubmitReview(); }
         }).catch(function(err) {
           console.error('[AUTH] Failed:', err.code, err.message);
-          showToast('❌ Auth: ' + err.code);
+          showToast('❌ Auth: ' + err.code, 'err');
           currentUserId = 'guest_' + Math.random().toString(36).substr(2, 9);
           if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
         });
@@ -107,13 +109,13 @@ window.showToast = function(msg) {
     pendingReview = null;
     
     db.collection('reviews').add(review).then(function() {
-      showToast('✅ شكراً لك! تم إرسال تقييمك بنجاح');
+      showToast('✅ شكراً لك! تم إرسال تقييمك بنجاح', 'suc');
       document.getElementById('reviewFormContainer').style.display = 'none';
       // document.getElementById('alreadyReviewedMsg').style.display = 'block'; // removed
       loadReviews();
     }).catch(function(e) {
       console.error('[REVIEW] Error:', e);
-      showToast('❌ فشل: ' + e.message);
+      showToast('❌ فشل: ' + e.message, 'err');
     });
   }
 
@@ -127,14 +129,14 @@ window.showToast = function(msg) {
     });
     // التحقق من النجوم
     if (!window.selectedRating || window.selectedRating === 0) {
-      window.showToast('⚠️ اختر عدد النجوم أولاً');
+      window.showToast('⚠️ اختر عدد النجوم أولاً', 'err');
       return;
     }
     
     // التحقق من المنتج
     var prod = window.currentProduct || (window.APP && window.APP.currentProd);
     if (!prod) {
-      window.showToast('⚠️ المنتج غير محمل');
+      window.showToast('⚠️ المنتج غير محمل', 'err');
       return;
     }
     
@@ -144,7 +146,7 @@ window.showToast = function(msg) {
     
     // التحقق من db
     if (!db) {
-      window.showToast('❌ خطأ في الاتصال');
+      window.showToast('❌ خطأ في الاتصال', 'err');
       console.error('[REVIEW] db is null', { windowDb: window.db, FB: window.FB, firebase: !!window.firebase });
       return;
     }
@@ -171,13 +173,13 @@ window.showToast = function(msg) {
     
     // إرسال التقييم
     db.collection('reviews').add(reviewData).then(function() {
-      window.showToast('✅ شكراً لك! تم إرسال تقييمك');
+      window.showToast('✅ شكراً لك! تم إرسال تقييمك', 'suc');
       var form = document.getElementById('reviewFormContainer');
       if (form) form.style.display = 'none';
       if (typeof window.loadReviews === 'function') window.loadReviews();
     }).catch(function(e) {
       console.error('[REVIEW] Error:', e);
-      window.showToast('❌ فشل: ' + e.message);
+      window.showToast('❌ فشل: ' + e.message, 'err');
     });
   };
 
@@ -304,7 +306,7 @@ window.showToast = function(msg) {
   // إعجاب/عدم إعجاب
   window.voteReview = function(reviewId, type, btn) {
     if (!currentUserId) {
-      showToast('⚠️ يرجى تسجيل الدخول');
+      showToast('⚠️ يرجى تسجيل الدخول', 'err');
       return;
     }
     var field = type === 'like' ? 'likes' : 'dislikes';

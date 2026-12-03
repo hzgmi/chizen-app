@@ -205,7 +205,7 @@
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
         } catch (e) {}
-      } catch (e) { alert('فشل: ' + e.message); }
+      } catch (e) { if (window.toast) toast('فشل: ' + e.message, 'err'); else if (window.APP && APP.toast) APP.toast('فشل: ' + e.message, 'err'); else alert('فشل: ' + e.message); }
     },
 
     /* ═══ §10. رفض السعر ═══ */
@@ -225,7 +225,7 @@
         });
         if (window.toast) toast('تم رفض السعر — سيُلغى الحجز', 'suc');
         var m = document.getElementById('mb-quote-modal'); if (m) m.remove();
-      } catch (e) { alert('فشل: ' + e.message); }
+      } catch (e) { if (window.toast) toast('فشل: ' + e.message, 'err'); else if (window.APP && APP.toast) APP.toast('فشل: ' + e.message, 'err'); else alert('فشل: ' + e.message); }
     },
 
     /* ═══ §11. رفع الإيصال — modal مخصص مع معاينة ═══ */

@@ -597,7 +597,8 @@ APP.openCategoryPage = function(catKey, catName) {
     // إظهار صفحة القسم كشاشة كاملة
     const catScreen = document.getElementById('sc-category');
     if (!catScreen) {
-        alert('خطأ: صفحة القسم غير موجودة');
+        if (window.APP && APP.toast) APP.toast('خطأ: صفحة القسم غير موجودة', 'err');
+        else alert('خطأ: صفحة القسم غير موجودة');
         return;
     }
     
@@ -11348,7 +11349,7 @@ var APP={
     
     // ★ تحديث الإجمالي ★
     if (window.APP && APP.updateCheckoutTotals) APP.updateCheckoutTotals();
-    if (window.APP && APP.toast) APP.toast('✓ تم اختيار ' + cityName);
+    if (window.APP && APP.toast) APP.toast('✓ تم اختيار ' + cityName, 'suc');
   },
 
   onPaymentMethodChange:function(sel){
@@ -11359,7 +11360,7 @@ var APP={
       if (window.APP && APP.showNiceAlert) {
         APP.showNiceAlert('الدفع عند الاستلام', 'متاح فقط داخل عدن حالياً. قريباً سيتم تفعيله في مدن ودول أخرى.', 'حسناً');
       } else if (window.APP && APP.toast) {
-        APP.toast('الدفع عند الاستلام متاح فقط داخل عدن');
+        APP.toast('الدفع عند الاستلام متاح فقط داخل عدن', 'info');
       }
       // إعادة التحديد إلى "تحويل بنكي"
       sel.value = 'bank';
@@ -11500,7 +11501,7 @@ var APP={
         if (window.APP && APP.showNiceAlert) {
           APP.showNiceAlert('الدفع عند الاستلام', 'متاح فقط داخل عدن حالياً. قريباً سيتم تفعيله في مدن ودول أخرى.', 'حسناً');
         } else if (window.APP && APP.toast) {
-          APP.toast('الدفع عند الاستلام متاح فقط داخل عدن حالياً');
+          APP.toast('الدفع عند الاستلام متاح فقط داخل عدن حالياً', 'info');
         }
       }
     }
@@ -12653,7 +12654,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     if (APP.selectedRam) cartItem.ram = APP.selectedRam;
     if (APP.selectedStorage) cartItem.storage = APP.selectedStorage;
     this.addCartFull(cartItem);
-    this.toast('✓ تمت الإضافة' + (APP.selectedSize ? ' (مقاس ' + APP.selectedSize + ')' : ''));
+    this.toast('✓ تمت الإضافة' + (APP.selectedSize ? ' (مقاس ' + APP.selectedSize + ')' : ''), 'suc');
     if(window.APP.closeDetailsNew)window.APP.closeDetailsNew();
     this.goTab('home');
   },
@@ -12808,7 +12809,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
   validateSelection:function(){
     var p = APP.currentProd;
     if (p && ((p.sizes && p.sizes.length) || (p.kidSizes && p.kidSizes.length)) && !APP.selectedSize) {
-      APP.toast('⚠️ اختر المقاس أولاً');
+      APP.toast('⚠️ اختر المقاس أولاً', 'err');
       return false;
     }
     return true;
@@ -13170,7 +13171,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     if(cp.value==null&&cp.discount!=null)cp.value=cp.discount;
     if(cp.value==null)cp.value=0;
     this.appliedCoupon=cp;
-    this.toast('تم تطبيق الخصم ✓');
+    this.toast('تم تطبيق الخصم ✓', 'suc');
     this.renderCart();
   },
   rmCoupon:function(){this.appliedCoupon=null;this.renderCart();},
@@ -13254,7 +13255,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
       document.getElementById('idv-submit').onclick = async function() {
         var frontFile = document.getElementById('idv-front').files[0];
         var backFile = document.getElementById('idv-back').files[0];
-        if (!frontFile) { self.toast('⚠️ ارفع صورة الوجه الأمامي'); return; }
+        if (!frontFile) { self.toast('⚠️ ارفع صورة الوجه الأمامي', 'info'); return; }
         var btn = document.getElementById('idv-submit');
         btn.disabled = true; btn.textContent = '⏳ جاري الرفع...';
         try {
@@ -13281,12 +13282,12 @@ html+='<div class="tb" data-no-currency-replace>'+cp
             });
           }
           overlay.remove();
-          self.toast('✅ تم إرسال هويتك للمراجعة. سيتم تفعيل COD بعد التأكيد.');
+          self.toast('✅ تم إرسال هويتك للمراجعة. سيتم تفعيل COD بعد التأكيد.', 'suc');
           if (window.showNiceAlert) self.showNiceAlert('✅ تم الإرسال', 'تم إرسال هويتك للمراجعة. سيتم تفعيل الدفع عند الاستلام بعد التأكيد.', 'حسناً');
           resolve({ front: frontUrl, back: backUrl, type: idType });
         } catch(e) {
           btn.disabled = false; btn.textContent = 'توثيق الهوية الآن';
-          self.toast('❌ ' + (e.message || 'فشل الرفع'));
+          self.toast('❌ ' + (e.message || 'فشل الرفع'), 'err');
         }
       };
     });
@@ -13298,7 +13299,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     // ★ حماية: منع الزائر من إتمام الشراء ★
     var isGuest = !this.state.user || this.state.user.isGuest || !this.state.user.uid;
     if (isGuest) {
-      if (window.APP && APP.toast) APP.toast('يجب تسجيل الدخول لإتمام الشراء');
+      if (window.APP && APP.toast) APP.toast('يجب تسجيل الدخول لإتمام الشراء', 'err');
       if (window.APP && APP.showNiceAlert) {
         APP.showNiceAlert('تسجيل الدخول مطلوب', 'يجب تسجيل الدخول أو إنشاء حساب لإتمام عملية الشراء.', 'تسجيل الدخول');
       }
@@ -13372,11 +13373,11 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   },
 
   copyAccount:function(account){
-    if (!account) { APP.toast('لا يوجد رقم حساب'); return; }
+    if (!account) { APP.toast('لا يوجد رقم حساب', 'err'); return; }
     navigator.clipboard.writeText(account).then(function(){
-      APP.toast('✅ تم نسخ رقم الحساب');
+      APP.toast('✅ تم نسخ رقم الحساب', 'suc');
     }).catch(function(){
-      APP.toast('رقم الحساب: ' + account);
+      APP.toast('رقم الحساب: ' + account, 'info');
     });
   },
 
@@ -13480,7 +13481,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
           if (_pv && _pv.idVerified) {
             var _shown = false; try { _shown = localStorage.getItem("chizen_id_verified_shown") === "1"; } catch(e) {}
             if (!_shown) { try { localStorage.setItem("chizen_id_verified_shown", "1"); } catch(e) {} }
-            this.toast("✅ تم توثيق حسابك بنجاح. أصبح بإمكانك استخدام الدفع عند الاستلام للطلبات التي تتجاوز السقف المحدد، وفق شروط الخدمة.");
+            this.toast("✅ تم توثيق حسابك بنجاح. أصبح بإمكانك استخدام الدفع عند الاستلام للطلبات التي تتجاوز السقف المحدد، وفق شروط الخدمة.", 'suc');
           }
         } catch(e) {}
       }
@@ -13595,7 +13596,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
       var self2 = this;
       setTimeout(function() {
         var _payLine = isCod ? ("✓ دفعك عند الاستلام: " + self2.fmtPayAmount(total, 'YER')) : ("✓ تم استلام طلبك — المطلوب: " + self2.fmtPayAmount(total, payCur));
-        self2.toast(_payLine + " — بانتظار المراجعة");
+        self2.toast(_payLine + " — بانتظار المراجعة", 'suc');
         self2.goTab("orders");
         if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; btn.style.background = ""; btn.style.pointerEvents = ""; }
       }, 1400);
@@ -13808,22 +13809,22 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   dailyCheckin:function(){
     var last=localStorage.getItem('chizen_last_checkin');
     var today=new Date().toDateString();
-    if(last===today){this.toast('سجلت اليوم');return;}
+    if(last===today){this.toast('سجلت اليوم', 'info');return;}
     localStorage.setItem('chizen_last_checkin',today);
     this.state.loyaltyPoints=(this.state.loyaltyPoints||0)+10;
     this.updateLoyalty();this.addPointsTx('تسجيل يومي',10);
     if(window.FB&&FB.ready&&FB.updateUserPoints)FB.updateUserPoints(this.state.loyaltyPoints).catch(function(){});
-    this.renderPoints();this.toast('+10 نقطة 🎁');
+    this.renderPoints();this.toast('+10 نقطة 🎁', 'suc');
   },
-  sharePoints:function(){if(navigator.share)navigator.share({title:'CHIZEN',text:'جرب CHIZEN!'}).catch(function(){});else this.toast('المشاركة غير مدعومة');},
+  sharePoints:function(){if(navigator.share)navigator.share({title:'CHIZEN',text:'جرب CHIZEN!'}).catch(function(){});else this.toast('المشاركة غير مدعومة', 'err');},
   reviewPoints:function(){
     var self=this;
     this.showPrompt('قيّم من 1 إلى 5','5',function(r){
-      if(!r)return;var n=parseInt(r);if(n<1||n>5){self.toast('من 1 إلى 5');return;}
+      if(!r)return;var n=parseInt(r);if(n<1||n>5){self.toast('من 1 إلى 5', 'info');return;}
       self.state.loyaltyPoints=(self.state.loyaltyPoints||0)+50;
       self.updateLoyalty();self.addPointsTx('تقييم',50);self.renderPoints();
       if(window.FB&&FB.ready&&FB.updateUserPoints)FB.updateUserPoints(self.state.loyaltyPoints).catch(function(){});
-      self.toast('+10 نقاط ⭐');
+      self.toast('+10 نقاط ⭐', 'suc');
     });
   },
   
@@ -13843,7 +13844,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     document.getElementById('cache-s').textContent=Math.round(size/1024)+' KB';
   },
   setTog:function(id,v){var el=document.getElementById(id);if(!el)return;if(v)el.classList.add('on');else el.classList.remove('on');},
-  togT:function(k,el){this.state[k]=!this.state[k];if(this.state[k])el.classList.add('on');else el.classList.remove('on');this.saveState();this.toast('تم الحفظ ✓');},
+  togT:function(k,el){this.state[k]=!this.state[k];if(this.state[k])el.classList.add('on');else el.classList.remove('on');this.saveState();this.toast('تم الحفظ ✓', 'suc');},
   
   
   selectModal:function(v){if(window._modalCb)window._modalCb(v);this.closeModal();},
@@ -13862,7 +13863,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   
   backup:function(){
     var data={};try{['chizen_state','chizen_cart','chizen_favorites','chizen_orders','chizen_points_tx'].forEach(function(k){var v=localStorage.getItem(k);if(v)data[k]=v;});}catch(e){}
-    try{var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download='chizen-backup-'+Date.now()+'.json';a.click();URL.revokeObjectURL(url);this.toast('✓');}catch(e){this.toast('فشل');}
+    try{var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download='chizen-backup-'+Date.now()+'.json';a.click();URL.revokeObjectURL(url);this.toast('✓', 'suc');}catch(e){this.toast('فشل', 'err');}
   },
   
   changePass:function(){
@@ -13872,16 +13873,16 @@ html+='<div class="tb" data-no-currency-replace>'+cp
       if(window.FB&&FB.ready&&FB.currentUser){
         try{var cred=firebase.auth.EmailAuthProvider.credential(FB.currentUser.email,oldP);
           FB.currentUser.reauthenticateWithCredential(cred).then(function(){
-            self.showPrompt('كلمة المرور الجديدة (6+)','',function(np){if(!np||np.length<6){self.toast('قصيرة');return;}FB.currentUser.updatePassword(np).then(function(){self.toast('✓');}).catch(function(){self.toast('فشل');});},{type:'password'});
-          }).catch(function(){self.toast('كلمة المرور خاطئة');});
-        }catch(e){self.toast('فشل');}
-      }else{self.toast('غير مدعوم');}
+            self.showPrompt('كلمة المرور الجديدة (6+)','',function(np){if(!np||np.length<6){self.toast('قصيرة', 'err');return;}FB.currentUser.updatePassword(np).then(function(){self.toast('✓', 'suc');}).catch(function(){self.toast('فشل', 'err');});},{type:'password'});
+          }).catch(function(){self.toast('كلمة المرور خاطئة', 'err');});
+        }catch(e){self.toast('فشل', 'err');}
+      }else{self.toast('غير مدعوم', 'err');}
     },{type:'password'});
   },
   
   editProfile:function(){
     var self=this;var u=this.state.user||{name:'User'};
-    this.showPrompt('الاسم الكامل',u.name,function(name){if(!name||name.length<2){self.toast('قصير');return;}self.state.user.name=name;self.saveState();self.updateUserUI();if(window.FB&&FB.ready)try{FB.updateDisplayName(name);FB.saveUserProfile({name:name});}catch(e){}self.toast('✓');});
+    this.showPrompt('الاسم الكامل',u.name,function(name){if(!name||name.length<2){self.toast('قصير', 'err');return;}self.state.user.name=name;self.saveState();self.updateUserUI();if(window.FB&&FB.ready)try{FB.updateDisplayName(name);FB.saveUserProfile({name:name});}catch(e){}self.toast('✓', 'suc');});
   },
   
   deleteAccount:function(){
@@ -13921,7 +13922,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     document.getElementById('pickup-val').value=v;
     var btn=document.getElementById('pickup-txt');if(btn){btn.textContent='📍 '+v;btn.style.color='var(--gn)';}
     try{localStorage.setItem('chizen_last_pickup',v);}catch(e){}
-    this.closeModal();this.toast('✓ تم اختيار النقطة');
+    this.closeModal();this.toast('✓ تم اختيار النقطة', 'suc');
   },
   
   showPrompt:function(title,def,cb,opts){
@@ -13950,6 +13951,8 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     clearTimeout(window._tt);window._tt=setTimeout(function(){t.classList.remove('show');},2500);
   },
 };
+window.toast = function(msg, type){ return APP.toast(msg, type); };
+window.showToast = window.showToast || function(msg, type){ return APP.toast(msg, type); };
 
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){APP.init();});
@@ -16840,7 +16843,7 @@ document.addEventListener('keydown', function(e) {
       saveCache(NRF.state.list);
       var c = document.getElementById('notif-list');
       if (c) paint(c);
-    } catch(e) { alert('فشل الحذف'); }
+    } catch(e) { if (window.APP && APP.toast) APP.toast('فشل الحذف', 'err'); else alert('فشل الحذف'); }
   };
   
   // ═══ إعادة الرسم عند تغيير الثيم ═══
@@ -17294,7 +17297,7 @@ document.addEventListener('keydown', function(e) {
           btn.style.color = '';
         }, 2000);
       }
-      if (window.APP && APP.toast) APP.toast('تم نسخ رقم الحساب');
+      if (window.APP && APP.toast) APP.toast('تم نسخ رقم الحساب', 'suc');
     }
 
     function fallback() {
@@ -17308,7 +17311,8 @@ document.addEventListener('keydown', function(e) {
         document.execCommand('copy');
         success();
       } catch(e) {
-        alert('رقم الحساب: ' + text);
+        if (window.APP && APP.toast) APP.toast('رقم الحساب: ' + text, 'info');
+        else alert('رقم الحساب: ' + text);
       }
       document.body.removeChild(ta);
     }
@@ -17763,7 +17767,7 @@ document.addEventListener('keydown', function(e) {
     if (st) st.textContent = (window.APP.selectedCountry === 'YEMEN') ? '1-3 أيام' : '2-4 ساعات';
     
     if (window.APP && APP.updateCheckoutTotals) APP.updateCheckoutTotals();
-    if (window.APP && APP.toast) APP.toast('✓ تم اختيار النقطة');
+    if (window.APP && APP.toast) APP.toast('✓ تم اختيار النقطة', 'suc');
     closePickup();
   }
 
@@ -22007,8 +22011,8 @@ window.__matchCat = function(productCat, selectedCat, product) {
         if(text) text.style.display='block';
         return;
       }
-      if(!f.type.startsWith('image/')){alert('يجب رفع صورة');e.target.value='';return;}
-      if(f.size > 5*1024*1024){alert('الصورة كبيرة (5MB كحد أقصى)');e.target.value='';return;}
+      if(!f.type.startsWith('image/')){ if (window.APP && APP.toast) APP.toast('يجب رفع صورة', 'err'); else alert('يجب رفع صورة'); e.target.value=''; return; }
+      if(f.size > 5*1024*1024){ if (window.APP && APP.toast) APP.toast('الصورة كبيرة (5MB كحد أقصى)', 'err'); else alert('الصورة كبيرة (5MB كحد أقصى)'); e.target.value=''; return; }
       var r=new FileReader();
       r.onload=function(ev){
         img.src=ev.target.result;
@@ -24070,7 +24074,7 @@ body #sc-home #flash-c .flash-card {
       out += '<div class="currency-box"><div class="currency-row"><span><span class="currency-symbol sym-sar">﷼</span> SAR</span><strong>' + sar.toFixed(2) + '</strong></div><div class="currency-row"><span><span class="currency-symbol sym-usd">$</span> USD</span><strong>' + usd.toFixed(2) + '</strong></div></div>';
       out += '<div class="progress-container"><div class="progress-bar" style="width:' + progress + '%;"></div></div>';
       out += '<div class="sold-text">' + limitedBadge + '<span class="stock-count">بقي ' + rem + ' قطع</span></div>';
-      out += '<button class="btn-add-flash-cart" onclick="event.stopPropagation(); APP.addCart(\'' + (p.id||'') + '\', 1); if(APP.toast) APP.toast(\'✅ أضيف للسلة\');">🛒 أضف للسلة</button>';
+      out += '<button class="btn-add-flash-cart" onclick="event.stopPropagation(); APP.addCart(\'' + (p.id||'') + '\', 1); if(APP.toast) APP.toast(\'✅ أضيف للسلة\', 'suc');">🛒 أضف للسلة</button>';
       out += '</div>';
     });
     
@@ -24604,11 +24608,11 @@ if (window.APP.products && window.APP.products.length) {
  // تحديث الكاش
            window.APP.openProductNew.call(window.APP, found.id || found.name); // إعادة المحاولة
         } else {
-           if (window.showToast) window.showToast("❌ تعذر العثور على المنتج في قاعدة البيانات");
+           if (window.showToast) window.showToast("❌ تعذر العثور على المنتج في قاعدة البيانات", "err");
            console.error("[openProductNew] Product not found even in Firebase");
         }
       }).catch(function(err) {
-        if (window.showToast) window.showToast("❌ خطأ في الاتصال بالشبكة");
+        if (window.showToast) window.showToast("❌ خطأ في الاتصال بالشبكة", "err");
         console.error("[openProductNew] Fetch error:", err);
       });
       return;
@@ -24616,7 +24620,7 @@ if (window.APP.products && window.APP.products.length) {
 
     if (!p) {
       console.error("[openProductNew] Product not found for id:", id);
-      if (window.showToast) window.showToast("❌ تعذر العثور على المنتج");
+      if (window.showToast) window.showToast("❌ تعذر العثور على المنتج", "err");
       return;
     }
     

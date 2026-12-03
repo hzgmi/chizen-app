@@ -360,7 +360,7 @@ async function sendMessage() {
     const orderId = document.getElementById('chat-slot-order').value;
     const slot = state._slotSelected;
     const day = state._daySelected;
-    if (!orderId || !slot || !day) { alert(t().errorGeneric); return; }
+    if (!orderId || !slot || !day) { showToast(t().errorGeneric); return; }
 
     const date = new Date();
     if (day === 'tomorrow') date.setDate(date.getDate() + 1);
@@ -375,7 +375,7 @@ async function sendMessage() {
       addBubble('bot', t().slotBooked);
       try { localStorage.setItem('chizen_scheduled_delivery', JSON.stringify({ orderId, slot, date: dateStr })); } catch(e) {}
     } catch (e) {
-      alert(t().slotFail);
+      showToast(t().slotFail);
     }
   }
 

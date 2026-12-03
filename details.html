@@ -348,9 +348,9 @@ html[data-theme="light"] .quantity-input { color: #0f172a; }
     var qty = parseInt(document.getElementById('qtyInput').value);
     if (window.parent && window.parent.APP) {
       window.parent.APP.addCart(window.currentProduct.id, qty);
-      window.showToast('✅ تمت الإضافة للسلة (' + qty + ')');
+      window.showToast('✅ تمت الإضافة للسلة (' + qty + ')', 'suc');
     } else {
-      window.showToast('✅ تمت الإضافة (' + qty + ')');
+      window.showToast('✅ تمت الإضافة (' + qty + ')', 'suc');
     }
   };
 
@@ -361,7 +361,7 @@ html[data-theme="light"] .quantity-input { color: #0f172a; }
       window.parent.APP.addCart(window.currentProduct.id, qty);
       setTimeout(function() { window.parent.APP.goTab('cart'); }, 300);
     } else {
-      window.showToast('جاري التوجيه للدفع...');
+      window.showToast('جاري التوجيه للدفع...', 'info');
     }
   };
 

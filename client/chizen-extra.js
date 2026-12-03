@@ -283,7 +283,7 @@
       if (!this.currentProd) return;
       var t = 'شاهد ' + this.currentProd.name + ' على CHIZEN بسعر ' + (this.productYER ? this.productYER(this.currentProd) : (this.currentProd.priceYER != null ? this.currentProd.priceYER : this.currentProd.price)) + ' YER';
       if (navigator.share) navigator.share({title:'CHIZEN', text:t}).catch(function(){});
-      else this.toast('المشاركة غير مدعومة');
+      else this.toast('المشاركة غير مدعومة', 'err');
     };
 
     /* ═══ 13. تحسين openProduct لعرض المميزات ═══ */
@@ -396,7 +396,7 @@
           list.push({name: name, detail: detail});
           try { localStorage.setItem('chizen_addresses', JSON.stringify(list)); } catch(e) {}
           self.renderAddresses();
-          self.toast('✓ تمت الإضافة');
+          self.toast('✓ تمت الإضافة', 'suc');
         });
       });
     };
@@ -408,7 +408,7 @@
       list.splice(i, 1);
       try { localStorage.setItem('chizen_addresses', JSON.stringify(list)); } catch(e) {}
       self.renderAddresses();
-      self.toast('تم الحذف');
+      self.toast('تم الحذف', 'suc');
     };
 
     /* ═══ 19. ربط الشاشات الجديدة بـ navigate ═══ */

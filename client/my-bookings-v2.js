@@ -259,7 +259,7 @@
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
         } catch (e) {}
-      } catch (e) { alert('فشل: ' + e.message); }
+      } catch (e) { MyBookings.safeToast('فشل: ' + e.message); }
     },
 
     /* ═══ §10. رفض السعر ═══ */
@@ -279,7 +279,7 @@
         });
         MyBookings.safeToast('تم رفض السعر — سيُلغى الحجز');
         var m = document.getElementById('mb-quote-modal'); if (m) m.remove();
-      } catch (e) { alert('فشل: ' + e.message); }
+      } catch (e) { MyBookings.safeToast('فشل: ' + e.message); }
     },
 
     /* ═══ §11. رفع الإيصال — modal مخصص مع معاينة ═══ */
