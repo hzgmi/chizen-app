@@ -121,18 +121,35 @@ service cloud.firestore {
     // ═══════════════════════════════════════════════
     match /users/{u} {
       allow read: if signedIn();
-      allow create: if isSuperAdmin() || (myUid() == u && !('role' in request.resource.data));
-      allow update: if isSuperAdmin() || (
+      allow create: if isSuperAdmin() || (
         myUid() == u &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        request.resource.data.keys().hasOnly([
           'name','phone','email','address','avatar','fcmToken','fcmTokenUpdatedAt','platform',
           'lastSeen','lastActiveAt','lastActiveDate','lastWelcomeAt','preferences','locale',
-          'notif_prefs','updatedAt','loyaltyPoints','referredBy','uid',
+          'notif_prefs','updatedAt','createdAt','loyaltyPoints','referredBy','uid',
           'webPushSubscription','webPushUpdatedAt','webPushUA',
           'welcomeCoupon','welcomeCouponIssued','welcomeCouponIssuedAt','notifOrders','phoneVerified',
           // ★ توثيق الهوية (KYC) — يكتبها العميل بنفسه
           'idFrontUrl','idBackUrl','idType','idStatus','idSubmittedAt'
         ]) &&
+        !request.resource.data.keys().hasAny(['role','isAdmin','admin','serverRole','permissions','assignedCategory','assignedSection']) &&
+        (
+          !('idStatus' in request.resource.data) ||
+          request.resource.data.idStatus == 'pending'
+        )
+      );
+      allow update: if isSuperAdmin() || (
+        myUid() == u &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name','phone','email','address','avatar','fcmToken','fcmTokenUpdatedAt','platform',
+          'lastSeen','lastActiveAt','lastActiveDate','lastWelcomeAt','preferences','locale',
+          'notif_prefs','updatedAt','createdAt','loyaltyPoints','referredBy','uid',
+          'webPushSubscription','webPushUpdatedAt','webPushUA',
+          'welcomeCoupon','welcomeCouponIssued','welcomeCouponIssuedAt','notifOrders','phoneVerified',
+          // ★ توثيق الهوية (KYC) — يكتبها العميل بنفسه
+          'idFrontUrl','idBackUrl','idType','idStatus','idSubmittedAt'
+        ]) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','isAdmin','admin','serverRole','permissions','assignedCategory','assignedSection']) &&
         // العميل لا يستطيع توثيق نفسه: idStatus المسموح من العميل هو pending فقط
         (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['idStatus']) ||

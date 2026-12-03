@@ -510,7 +510,7 @@ APP.renderRelatedProducts = function(currentProduct) {
                     <div onclick="APP.openProduct('${p.id}')" style="min-width: 120px; width: 120px; background: #f4f6fa; border-radius: 10px; overflow: hidden; padding-bottom: 8px;">
                         <img src="${p.img||p.image||''}" style="width: 100%; height: 100px; object-fit: cover;">
                         <div style="color: #fff; font-size: 11px; padding: 5px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.name}</div>
-                        <div style="color: #D81B60; font-size: 12px; font-weight: bold; padding: 2px 8px;">${p.price} YER</div>
+                        <div style="color: #D81B60; font-size: 12px; font-weight: bold; padding: 2px 8px;">${(window.chzProductYER ? window.chzProductYER(p) : p.price).toLocaleString('en')} YER</div>
                     </div>
                 `).join('')}
             </div>
@@ -12090,20 +12090,19 @@ var APP={
     }
     c.innerHTML=list.map(function(p){
       var fav=APP.favorites.indexOf(p.id)>-1;
+      var _priceYER = APP.productYER ? APP.productYER(p) : ((p.priceYER != null) ? p.priceYER : (p.price || 0));
+      var _oldPrice = APP.productOldYER ? APP.productOldYER(p) : (Number(p.oldPrice || p.old) || 0);
       var _disc = 0;
-      if (p.old && p.price && p.old > p.price) _disc = Math.round((1 - p.price / p.old) * 100);
+      if (_oldPrice && _priceYER && _oldPrice > _priceYER) _disc = Math.round((1 - _priceYER / _oldPrice) * 100);
       var _brand = p.brand || '';
       var _desc = p.desc || p.description || _brand;
       var _rating = (p.rating || 4.5).toFixed(1);
       var _reviews = p.reviews || Math.floor(Math.random()*500)+50;
 
-      var _priceYER = (p.priceYER != null) ? p.priceYER : (p.price || 0);
-      var _oldPrice = p.old ? Number(p.old) : 0;
-
-      // حساب SAR و USD (تحويل من YER) — نفس معدلات الإعدادات دائماً
+      // حساب SAR و USD (تحويل حي من YER) — نفس معدلات الإعدادات دائماً
       var _rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
-      var _sar = (p.priceSAR != null) ? p.priceSAR : (_priceYER / _rates.SAR);
-      var _usd = (p.priceUSD != null) ? p.priceUSD : (_priceYER / _rates.USD);
+      var _sar = _priceYER / _rates.SAR;
+      var _usd = _priceYER / _rates.USD;
 
       var _html = '<div class="product-card" onclick="APP.openProduct(\''+esc(p.id)+'\')">';
 
@@ -12187,14 +12186,14 @@ var APP={
 
     var html = '';
     items.forEach(function(p){
+      var _priceYER = APP.productYER ? APP.productYER(p) : ((p.priceYER != null) ? p.priceYER : (p.price || 0));
+      var _oldPrice = APP.productOldYER ? APP.productOldYER(p) : (Number(p.oldPrice || p.old) || 0);
       var _disc = 0;
-      if (p.old && p.price && p.old > p.price) {
-        _disc = Math.round(((p.old - p.price)/p.old)*100);
+      if (_oldPrice && _priceYER && _oldPrice > _priceYER) {
+        _disc = Math.round(((_oldPrice - _priceYER)/_oldPrice)*100);
       }
-      var _priceYER = (p.priceYER != null) ? p.priceYER : (p.price || 0);
-      var _oldPrice = Number(p.old) || 0;
-      var _sar = (p.priceSAR != null) ? p.priceSAR : (_priceYER / rates.SAR);
-      var _usd = (p.priceUSD != null) ? p.priceUSD : (_priceYER / rates.USD);
+      var _sar = _priceYER / rates.SAR;
+      var _usd = _priceYER / rates.USD;
       var _soldPct = p.soldPercent || 75;
       var _remaining = p.remaining || 5;
 
@@ -12512,10 +12511,10 @@ var APP={
     
     // السعر (مع العملات) — الأساس YER ودائماً بنفس معدلات الإعدادات
     var _rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
-    var priceYER = Number(p.price) || 0;
-    var priceSAR = Number(p.priceSAR) || (priceYER / _rates.SAR);
-    var priceUSD = Number(p.priceUSD) || (priceYER / _rates.USD);
-    var oldPrice = Number(p.oldPrice) || Number(p.old) || 0;
+    var priceYER = APP.productYER ? APP.productYER(p) : (Number(p.price) || 0);
+    var priceSAR = priceYER / _rates.SAR;
+    var priceUSD = priceYER / _rates.USD;
+    var oldPrice = APP.productOldYER ? APP.productOldYER(p) : (Number(p.oldPrice) || Number(p.old) || 0);
     
     var priceHtml = '';
     if (oldPrice > 0 && oldPrice > priceYER) {
@@ -12642,7 +12641,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       supplier: _p.supplier || _p.supplierId || '',
       supplierName: _p.supplierName || '',
       supplierPhone: _p.supplierPhone || '',
-      price: _p.price,
+      price: (APP.productYER ? APP.productYER(_p) : _p.price),
       brand: _p.brand
     };
     if (APP.selectedSize) cartItem.size = APP.selectedSize;
@@ -12668,7 +12667,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
         item.supplier = _prod.supplier || _prod.supplierId || '';
         item.supplierName = _prod.supplierName || '';
         item.supplierPhone = _prod.supplierPhone || '';
-        item.price = _prod.price;
+        item.price = _prod ? (APP.productYER ? APP.productYER(_prod) : _prod.price) : item.price;
         item.brand = _prod.brand;
       }
       this.cart.push(item);
@@ -12690,7 +12689,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       supplier: _p.supplier || _p.supplierId || '',
       supplierName: _p.supplierName || '',
       supplierPhone: _p.supplierPhone || '',
-      price: _p.price,
+      price: (APP.productYER ? APP.productYER(_p) : _p.price),
       brand: _p.brand
     };
     if (APP.selectedSize) cartItem.size = APP.selectedSize;
@@ -12712,7 +12711,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
         supplier: _prod ? (_prod.supplier || _prod.supplierId || '') : '',
         supplierName: _prod ? (_prod.supplierName || '') : '',
         supplierPhone: _prod ? (_prod.supplierPhone || '') : '',
-        price: _prod ? _prod.price : 0,
+        price: _prod ? (APP.productYER ? APP.productYER(_prod) : _prod.price) : 0,
         brand: _prod ? _prod.brand : ''
       });
     }
@@ -12876,11 +12875,43 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
   
   getRates:function(){
     var S = window.CHIZEN_SETTINGS || {};
-    var sar = Number(S.sarRate) || 135;
-    var usd = Number(S.usdRate) || 505;
+    var R = S.rates || {};
+    // الأولوية: sarRate/usdRate الموحّدة، ثم أسعار الجنوب، ثم الافتراضي
+    var sar = Number(S.sarRate) || Number(R.sarSouth) || Number(S.sarSouth) || 135;
+    var usd = Number(S.usdRate) || Number(R.usdSouth) || Number(S.usdSouth) || 505;
     if (sar <= 0) sar = 135;
     if (usd <= 0) usd = 505;
     return { SAR: sar, USD: usd };
+  },
+  // ═══ عملة تسعير المنتج (الأساس الذي أدخله الأدمن) ═══
+  productCurrency:function(p){
+    var c = String((p && (p.currency || p.baseCurrency)) || '').toUpperCase().trim();
+    if (c.indexOf('SAR') > -1 || c.indexOf('سعود') > -1 || c === 'ر.س') return 'SAR';
+    if (c.indexOf('USD') > -1 || c.indexOf('دولار') > -1 || c === '$') return 'USD';
+    if (c.indexOf('YER') > -1 || c.indexOf('يمني') > -1 || c === 'ر.ي') return 'YER';
+    // المنتجات القديمة بدون عملة كانت مسعّرة بالريال السعودي
+    return (p && p.priceYER != null) ? 'YER' : 'SAR';
+  },
+  // سعر المنتج بالريال اليمني محسوباً بسعر الصرف الحالي
+  productYER:function(p){
+    if (!p) return 0;
+    var cur = this.productCurrency(p);
+    var raw = Number(p.basePrice != null ? p.basePrice : p.price);
+    if (!isFinite(raw) || raw <= 0) raw = Number(p.priceYER) || 0;
+    if (cur === 'SAR') return raw * this.getRates().SAR;
+    if (cur === 'USD') return raw * this.getRates().USD;
+    return Number(p.priceYER != null ? p.priceYER : raw) || 0;
+  },
+  // السعر قبل الخصم بالريال اليمني
+  productOldYER:function(p){
+    if (!p) return 0;
+    var cur = this.productCurrency(p);
+    var raw = Number(p.oldPrice != null ? p.oldPrice : p.old);
+    if (!isFinite(raw) || raw <= 0) raw = Number(p.oldPriceYER) || 0;
+    if (!isFinite(raw) || raw <= 0) return 0;
+    if (cur === 'SAR') return raw * this.getRates().SAR;
+    if (cur === 'USD') return raw * this.getRates().USD;
+    return Number(p.oldPriceYER != null ? p.oldPriceYER : raw) || 0;
   },
   // ═══ عملة الدفع (الأساس دائماً YER) ═══
   currencySymbols:{ YER:'ر.ي', SAR:'ر.س', USD:'$' },
@@ -12927,7 +12958,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
     var sub = 0, self = this;
     (this.cart || []).forEach(function(item){
       var p = self.getProduct ? self.getProduct(item.id) : null;
-      if (p) sub += (Number(p.price) || 0) * (Number(item.qty) || 1);
+      if (p) sub += (self.productYER ? self.productYER(p) : (Number(p.price) || 0)) * (Number(item.qty) || 1);
     });
     var disc = 0;
     if (this.appliedCoupon) {
@@ -12961,7 +12992,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       + '<div class="currency-row"><span><span class="currency-symbol sym-usd">$</span> USD</span><strong>'+this.fmtCur(usd)+'</strong></div>'
       + '</div>';
   },
-  cartTotal:function(){var t=0;this.cart.forEach(function(i){var p=APP.getProduct(i.id);if(p)t+=(Number(p.price)||0)*i.qty;});return t;},
+  cartTotal:function(){var t=0;this.cart.forEach(function(i){var p=APP.getProduct(i.id);if(p)t+=(APP.productYER?APP.productYER(p):(Number(p.price)||0))*i.qty;});return t;},
   
   renderCart:function(){
     var c=document.getElementById('cart-items');if(!c)return;
@@ -12982,8 +13013,9 @@ if (i.ram) specsHtml += '<span style="display:inline-block; padding:2px 8px; bac
 if (i.storage) specsHtml += '<span style="display:inline-block; padding:2px 8px; background:rgba(16,185,129,0.15); border:1px solid #10b981; border-radius:6px; color:#10b981; font-size:10px; font-weight:800; margin-right:4px;">💾 ' + esc(i.storage) + '</span>';
       if (i.color) { var _cdisp = (typeof i.color === 'object' && i.color) ? (i.color.name || i.color.hex || '') : i.color; specsHtml += '<span style="display:inline-block; padding:2px 8px; background:rgba(168,85,247,0.15); border:1px solid #a855f7; border-radius:6px; color:#a855f7; font-size:10px; font-weight:800; margin-right:4px;">🎨 ' + esc(_cdisp) + '</span>'; }
       
-      var _lineYER = (Number(p.price)||0) * (Number(i.qty)||1);
-      return '<div class="ci"><div class="ci-i"><img src="'+esc(p.img||'')+'"><div class="cr" onclick="APP.removeCartFull(\''+esc(p.id)+'\',\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="ci-inf"><div class="ci-n">'+esc(p.name)+'</div>' + (specsHtml ? '<div style="margin:4px 0;">' + specsHtml + '</div>' : '') + '<div class="ci-p" data-no-currency-replace>'+APP.fmtYER(p.price)+' YER</div><div style="margin-top:2px;font-size:11px;color:var(--chz-sub);font-weight:700;" data-no-currency-replace>السطر: '+APP.fmtYER(_lineYER)+' YER</div>'+APP.renderCurrencyBox(Number(p.price)||0,{style:'margin-top:6px;padding:6px 8px;border-radius:10px;'})+'<div class="qty"><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',-1,\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')">−</button><span class="qn">'+i.qty+'</span><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',1,\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')">+</button></div></div></div>';
+      var _unitYER = APP.productYER ? APP.productYER(p) : (Number(p.price)||0);
+      var _lineYER = _unitYER * (Number(i.qty)||1);
+      return '<div class="ci"><div class="ci-i"><img src="'+esc(p.img||'')+'"><div class="cr" onclick="APP.removeCartFull(\''+esc(p.id)+'\',\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="ci-inf"><div class="ci-n">'+esc(p.name)+'</div>' + (specsHtml ? '<div style="margin:4px 0;">' + specsHtml + '</div>' : '') + '<div class="ci-p" data-no-currency-replace>'+APP.fmtYER(_unitYER)+' YER</div><div style="margin-top:2px;font-size:11px;color:var(--chz-sub);font-weight:700;" data-no-currency-replace>السطر: '+APP.fmtYER(_lineYER)+' YER</div>'+APP.renderCurrencyBox(_unitYER,{style:'margin-top:6px;padding:6px 8px;border-radius:10px;'})+'<div class="qty"><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',-1,\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')">−</button><span class="qn">'+i.qty+'</span><button class="qb" onclick="APP.chCartQtyFull(\''+esc(p.id)+'\',1,\''+(i.size||'')+'\',\''+(i.color&&typeof i.color==='object'?(i.color.name||i.color.hex||''):(i.color||''))+'\',\''+(i.ram||'')+'\',\''+(i.storage||'')+'\')">+</button></div></div></div>';
     }).join('');
 html+='<div class="tb" data-no-currency-replace>'+cp
 + '<div class="tr"><span>المجموع الفرعي (YER)</span><span>'+this.fmtYER(sub)+' YER</span></div>'
@@ -13420,7 +13452,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
       var prod=self.getProduct(cItem.id);
       var cat=(prod && prod.category) ? prod.category : "other";
       if(!catGroups[cat]) catGroups[cat]={items:[],subtotal:0};
-      var price=prod ? (parseFloat(prod.price)||0) : 0;
+      var price=prod ? (self.productYER ? self.productYER(prod) : (parseFloat(prod.price)||0)) : 0;
       catGroups[cat].items.push({
         id: cItem.id,
         name: prod ? prod.name : "منتج",
@@ -13946,7 +13978,7 @@ window.renderCategoryProducts = function(catKey, catName) {
                     return '<div class="p-card" onclick="App.openProduct(\''+p.id+'\')">' +
                            '<img src="'+(p.image||'')+'" onerror="this.src=\'https://via.placeholder.com/150\'">' +
                            '<div class="p-name">'+p.name+'</div>' +
-                           '<div class="p-price">'+p.price+' YER</div></div>';
+                           '<div class="p-price">'+(window.chzProductYER?window.chzProductYER(p):p.price).toLocaleString('en')+' YER</div></div>';
                 }).join('');
             }
             // تحديث عنوان الصفحة
@@ -14035,7 +14067,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<div class="p-card" onclick="APP.openProduct(\''+p.id+'\')">' +
                     '<img src="'+(p.img||p.image)+'" onerror="this.src=\'https://via.placeholder.com/150\'">' +
                     '<div class="p-name">'+p.name+'</div>' +
-                    '<div class="p-price">'+p.price+' YER</div></div>'
+                    '<div class="p-price">'+(window.chzProductYER?window.chzProductYER(p):p.price).toLocaleString('en')+' YER</div></div>'
                 ).join('');
             }
         });
@@ -17968,6 +18000,9 @@ document.addEventListener('keydown', function(e) {
       };
     }
     
+    // 4.7) إعادة حساب كل الأسعار فور تغيير سعر الصرف
+    try { if (window.__refreshChizenPrices) window.__refreshChizenPrices(); } catch(e) {}
+
     console.log('[SETTINGS-ENGINE] applied to UI');
   };
 
@@ -18280,6 +18315,68 @@ document.addEventListener('keydown', function(e) {
   // ═══ 2) تنسيق السعر — الأساس دائماً YER ═══
   window.formatPrice = function(amount) {
     return Number(amount || 0).toLocaleString('ar-EG') + ' YER';
+  };
+
+  // ═══ 2.1) سعر المنتج باليمني حسب سعر الصرف الحالي ═══
+  window.chzProductYER = function(p) {
+    if (window.APP && window.APP.productYER) return window.APP.productYER(p);
+    var raw = Number(p && (p.basePrice != null ? p.basePrice : p.price)) || 0;
+    return Number(p && p.priceYER != null ? p.priceYER : raw) || 0;
+  };
+  window.chzProductOldYER = function(p) {
+    if (window.APP && window.APP.productOldYER) return window.APP.productOldYER(p);
+    return Number(p && (p.oldPrice != null ? p.oldPrice : p.old)) || 0;
+  };
+
+  // ═══ 2.2) تحديث كل الأسعار فور تغيير سعر الصرف ═══
+  window.__chzPriceRateSig = '';
+  window.__refreshChizenPrices = function(force) {
+    var A = window.APP;
+    if (!A) return;
+    var r = (A.getRates ? A.getRates() : { SAR: 135, USD: 505 });
+    var sig = Number(r.SAR) + '_' + Number(r.USD);
+    if (!force && window.__chzPriceRateSig === sig) return;
+    window.__chzPriceRateSig = sig;
+
+    // صفحة تفاصيل المنتج المفتوحة
+    var p = A.currentProd;
+    if (p) {
+      try {
+        var py = A.productYER ? A.productYER(p) : window.chzProductYER(p);
+        var op = A.productOldYER ? A.productOldYER(p) : window.chzProductOldYER(p);
+        var det = document.getElementById('det-new-price');
+        if (det) {
+          var dh = Math.round(py).toLocaleString('en') + ' ر.ي';
+          if (op > py) dh += ' <span class="old">' + Math.round(op).toLocaleString('en') + ' ر.ي</span>';
+          det.innerHTML = dh;
+        }
+        var detC = document.getElementById('det-new-currencies');
+        if (detC) {
+          detC.innerHTML = '<div><div class="lbl">🇸🇦 سعودي</div><div class="val">' + (py / r.SAR).toFixed(2) + '</div></div>' +
+            '<div><div class="lbl">🇺🇸 دولار</div><div class="val">' + (py / r.USD).toFixed(2) + '</div></div>';
+        }
+        var oldDet = document.getElementById('det-price');
+        if (oldDet) {
+          var oh = '<span style="font-size:24px;font-weight:900;color:#ec4899;">' + Math.round(py).toLocaleString() + '</span> <span style="font-size:13px;">ر.ي</span>';
+          if (op > py) oh += ' <span style="font-size:14px;color:#6b7280;text-decoration:line-through;margin-right:8px;">' + Math.round(op).toLocaleString() + ' ر.ي</span>';
+          oldDet.innerHTML = oh;
+        }
+        var oldC = document.getElementById('det-currencies');
+        if (oldC) {
+          oldC.innerHTML = '<div style="background:rgba(0,0,0,0.05);padding:10px;border-radius:10px;text-align:center;"><div style="font-size:10px;color:#6b7280;">🇸🇦 سعودي</div><div style="font-size:15px;font-weight:900;color:#C5A059;margin-top:2px;">' + (py / r.SAR).toFixed(2) + '</div></div>' +
+            '<div style="background:rgba(0,0,0,0.05);padding:10px;border-radius:10px;text-align:center;"><div style="font-size:10px;color:#6b7280;">🇺🇸 دولار</div><div style="font-size:15px;font-weight:900;color:#C5A059;margin-top:2px;">' + (py / r.USD).toFixed(2) + '</div></div>';
+        }
+      } catch(e) {}
+    }
+
+    try { if (A.renderProducts) A.renderProducts(); } catch(e) {}
+    try { if (A.renderFlash) A.renderFlash(); } catch(e) {}
+    try { if (window.__chzRefreshFlash) window.__chzRefreshFlash(); } catch(e) {}
+    try { if (window.__chzRefreshRows) window.__chzRefreshRows(); } catch(e) {}
+    try { if (A.renderCart) A.renderCart(); } catch(e) {}
+    try { if (A.updateCheckoutTotals) A.updateCheckoutTotals(); } catch(e) {}
+    try { if (p && A.renderRelatedProducts) A.renderRelatedProducts(p); } catch(e) {}
+    try { if (window.__v336RenderSuggested) window.__v336RenderSuggested(); } catch(e) {}
   };
 
   // ═══ 3) إضافة عنصر السعر التقريبي في كل نموذج ═══
@@ -22578,7 +22675,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
         '<img class="v336-suggested-img" src="' + esc(p.img) + '" onerror="this.style.opacity=0.3">' +
         '<div class="v336-suggested-info">' +
           '<div class="v336-suggested-name">' + esc(p.name) + '</div>' +
-          '<div class="v336-suggested-price">' + (Number(p.price)||0).toFixed(0) + ' YER</div>' +
+          '<div class="v336-suggested-price">' + (window.chzProductYER ? Math.round(window.chzProductYER(p)) : (Number(p.price)||0)).toFixed(0) + ' YER</div>' +
         '</div>' +
       '</div>';
     });
@@ -22788,7 +22885,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
       shuffled.forEach(function(p){
         html += '<div class="v340-prod-mini" data-prod="' + esc(p.id) + '">' +
           '<img class="v340-prod-img" src="' + esc(p.img) + '" onerror="this.style.opacity=0.3">' +
-          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (Number(p.price)||0).toFixed(0) + ' YER</div></div></div>';
+          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (window.chzProductYER ? Math.round(window.chzProductYER(p)) : (Number(p.price)||0)).toFixed(0) + ' YER</div></div></div>';
       });
       html += '</div></div>';
     }
@@ -22876,7 +22973,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
       results.slice(0, 30).forEach(function(p){
         html += '<div class="v340-prod" data-prod="' + esc(p.id) + '">' +
           '<img class="v340-prod-img" src="' + esc(p.img) + '" onerror="this.style.opacity=0.3">' +
-          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (Number(p.price)||0).toFixed(0) + ' YER</div></div></div>';
+          '<div class="v340-prod-info"><div class="v340-prod-name">' + esc(p.name) + '</div><div class="v340-prod-price">' + (window.chzProductYER ? Math.round(window.chzProductYER(p)) : (Number(p.price)||0)).toFixed(0) + ' YER</div></div></div>';
       });
       html += '</div>';
     }
@@ -23931,8 +24028,15 @@ body #sc-home #flash-c .flash-card {
     var rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
     var out = '';
     flashItems.forEach(function(p){
-      var py = p.flashPrice || p.priceYER || p.price || 0;
-      var op = p.oldPriceYER || p.oldPrice || 0;
+      var _cur = (window.APP && APP.productCurrency) ? APP.productCurrency(p) : 'YER';
+      var _flashRaw = Number(p.flashPrice) || 0;
+      var py;
+      if (_flashRaw > 0) {
+        py = (_cur === 'SAR') ? (_flashRaw * rates.SAR) : (_cur === 'USD') ? (_flashRaw * rates.USD) : _flashRaw;
+      } else {
+        py = (window.APP && APP.productYER) ? APP.productYER(p) : (Number(p.priceYER || p.price) || 0);
+      }
+      var op = (window.APP && APP.productOldYER) ? APP.productOldYER(p) : (Number(p.oldPriceYER || p.oldPrice) || 0);
       var disc = (op > py) ? Math.round(((op - py)/op)*100) : 0;
       var sar = py / rates.SAR;
       var usd = py / rates.USD;
@@ -23958,6 +24062,7 @@ body #sc-home #flash-c .flash-card {
     
     if (c.innerHTML !== out) { c.innerHTML = out; }
   }
+  window.__chzRefreshFlash = draw;
 
   var tries = 0;
   var iv = setInterval(function(){
@@ -24611,10 +24716,10 @@ if (window.APP.products && window.APP.products.length) {
     document.getElementById('det-new-name').textContent = p.name || 'منتج';
     document.getElementById('det-new-rate').innerHTML = '⭐ ' + (p.rating || 4.5) + ' (' + (p.reviews || 0) + ' تقييم)';
 
-    // السعر
+    // السعر — يُحسب حياً من عملة المنتج وسعر الصرف الحالي
     var priceEl = document.getElementById('det-new-price');
-    var priceYER = Number(p.priceYER || p.price) || 0;
-    var oldPrice = Number(p.oldPriceYER || p.oldPrice) || 0;
+    var priceYER = (window.APP && APP.productYER) ? APP.productYER(p) : (Number(p.priceYER || p.price) || 0);
+    var oldPrice = (window.APP && APP.productOldYER) ? APP.productOldYER(p) : (Number(p.oldPriceYER || p.oldPrice) || 0);
     var priceHTML = Math.round(priceYER).toLocaleString('en') + ' ر.ي';
     if (oldPrice > priceYER) {
       priceHTML += ' <span class="old">' + Math.round(oldPrice).toLocaleString('en') + ' ر.ي</span>';
@@ -24624,8 +24729,8 @@ if (window.APP.products && window.APP.products.length) {
     // العملات
     var currenciesEl = document.getElementById('det-new-currencies');
     var _r = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
-    var priceSAR = Number(p.priceSAR) || (priceYER / _r.SAR);
-    var priceUSD = Number(p.priceUSD) || (priceYER / _r.USD);
+    var priceSAR = priceYER / _r.SAR;
+    var priceUSD = priceYER / _r.USD;
     currenciesEl.innerHTML = 
       '<div><div class="lbl">🇸🇦 سعودي</div><div class="val">' + priceSAR.toFixed(2) + '</div></div>' +
       '<div><div class="lbl">🇺🇸 دولار</div><div class="val">' + priceUSD.toFixed(2) + '</div></div>';
@@ -24917,7 +25022,7 @@ if (window.APP.products && window.APP.products.length) {
         grid.style.cssText = "display:flex;gap:10px;overflow-x:auto;padding:6px 2px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;";
         grid.innerHTML = related.map(function(r) {
           var img = r.img || r.image || (r.images && r.images[0]) || "";
-          var price = Number(r.priceYER || r.price) || 0;
+          var price = (window.APP && APP.productYER) ? APP.productYER(r) : (Number(r.priceYER || r.price) || 0);
           return '<div onclick="APP.openProductNew(\'' + r.id + '\')" style="flex:0 0 130px;scroll-snap-align:start;cursor:pointer;background:var(--nav,#1e293b);border:1px solid var(--bd,#334155);border-radius:12px;overflow:hidden;">' +
             '<div style="width:100%;height:120px;background:#f1f5f9;overflow:hidden;">' +
               '<img src="' + img + '" style="width:100%;height:100%;object-fit:cover;" onerror="this.src=\'https://via.placeholder.com/130\'">' +
@@ -27018,12 +27123,14 @@ height:36px!important;padding:0 8px!important;font-size:12px!important;border-ra
 function e(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function fm(n){return Math.round(n).toLocaleString('en')}
 function card(p,old){
-var pr=fm(p.priceYER!=null?p.priceYER:(p.price||0));
-var d=p.old&&p.price&&p.old>p.price?Math.round((1-p.price/p.old)*100):0;
+var pr=fm((window.APP&&APP.productYER)?APP.productYER(p):(p.priceYER!=null?p.priceYER:(p.price||0)));
+var py=(window.APP&&APP.productYER)?APP.productYER(p):(Number(p.priceYER!=null?p.priceYER:p.price)||0);
+var po=(window.APP&&APP.productOldYER)?APP.productOldYER(p):(Number(p.oldPrice!=null?p.oldPrice:p.old)||0);
+var d=(po>py)?Math.round((1-py/po)*100):0;
 var h='<div class="chz-hcard" onclick="APP.openProduct(\''+e(p.id)+'\')"><div class="chz-himg"><img loading="lazy" src="'+e(p.img||p.image||'')+'">';
 if(old&&d>0)h+='<div class="chz-hbadge">-'+d+'%</div>';
 h+='</div><div class="chz-hn">'+e(p.name)+'</div><div class="chz-hp">'+pr+' YER';
-if(old&&d>0)h+=' <s class="chz-hold">'+fm(p.old)+'</s>';
+if(old&&d>0)h+=' <s class="chz-hold">'+fm(po)+'</s>';
 h+='</div><button class="chz-hbtn" onclick="event.stopPropagation();APP.addCart(\''+e(p.id)+'\',1)">🛒 أضف للسلة</button></div>';
 return h}
 function row(t,l,old){return l.length?'<div class="chz-h-title">'+t+'</div><div class="chz-h-row">'+l.map(function(p){return card(p,old)}).join('')+'</div>':''}
@@ -27034,11 +27141,12 @@ var pr=document.getElementById('prods');if(!pr)return;
 var sec=pr.parentNode;var box=document.getElementById('chz-hrows');
 if(!box){box=document.createElement('div');box.id='chz-hrows';sec.parentNode.insertBefore(box,sec)}
 box.style.display=show?'':'none';
-var L=A.products;var k=L.length+':'+(L[0]&&L[0].id);
+var L=A.products;var _rr=(A.getRates?A.getRates():{SAR:0,USD:0});var k=L.length+':'+(L[0]&&L[0].id)+':'+_rr.SAR+':'+_rr.USD;
 if(box._k===k&&!force)return;box._k=k;
 var nw=L.slice().sort(function(a,b){return ts(b)-ts(a)}).slice(0,10);
 var ds=L.filter(function(p){return p.old&&p.price&&p.old>p.price}).slice(0,10);
 box.innerHTML=row('🆕 وصل حديثاً',nw,false)+row('🏷️ تخفيضات',ds,true)}
+window.__chzRefreshRows=function(){try{render(true,true)}catch(x){}};
 function hook(){var A=window.APP;if(!A||!A.renderProducts||A.renderProducts._chz)return;
 var o=A.renderProducts;A.renderProducts=function(l,t){var r=o.apply(this,arguments);try{if(!t||t.id==='prods')render(!l,true)}catch(x){console.warn('[chz-rows]',x)}return r};A.renderProducts._chz=1}
 var n=0,iv=setInterval(function(){hook();if(!document.getElementById('chz-hrows')){try{render(true,false)}catch(x){}}if(++n>12)clearInterval(iv)},1000);

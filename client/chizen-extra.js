@@ -281,7 +281,7 @@
     /* ═══ 12. مشاركة المنتج ═══ */
     A.shareDet = function() {
       if (!this.currentProd) return;
-      var t = 'شاهد ' + this.currentProd.name + ' على CHIZEN بسعر ' + this.currentProd.price + ' YER';
+      var t = 'شاهد ' + this.currentProd.name + ' على CHIZEN بسعر ' + (this.productYER ? this.productYER(this.currentProd) : (this.currentProd.priceYER != null ? this.currentProd.priceYER : this.currentProd.price)) + ' YER';
       if (navigator.share) navigator.share({title:'CHIZEN', text:t}).catch(function(){});
       else this.toast('المشاركة غير مدعومة');
     };

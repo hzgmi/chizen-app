@@ -9,10 +9,11 @@
       var name = p.name || '';
       var brand = p.brand || '';
       var desc = p.description || '';
-      var priceYER = Number(p.price) || 0;
-      var priceSAR = Number(p.priceSAR) || (priceYER / 350);
-      var priceUSD = Number(p.priceUSD) || (priceYER / 1300);
-      var oldPrice = Number(p.oldPrice) || 0;
+      var priceYER = (window.APP && APP.productYER) ? APP.productYER(p) : (Number(p.priceYER || p.price) || 0);
+      var _rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
+      var priceSAR = priceYER / _rates.SAR;
+      var priceUSD = priceYER / _rates.USD;
+      var oldPrice = (window.APP && APP.productOldYER) ? APP.productOldYER(p) : (Number(p.oldPriceYER || p.oldPrice) || 0);
       var stock = Number(p.stock) || 0;
       var images = Array.isArray(p.images) ? p.images : (p.img ? [p.img] : []);
       var sizes = Array.isArray(p.sizes) ? p.sizes : [];
