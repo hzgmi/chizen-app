@@ -94,29 +94,88 @@ window.FB = {
     try { var r = await this.auth.getRedirectResult(); return (r && r.user) ? r.user : null; } catch(e) { return null; }
   },
   logout: async function() { if (!this.auth) return; await this.auth.signOut(); },
+  _authUser: function() {
+    return (this.auth && this.auth.currentUser) || this.currentUser || null;
+  },
+  _realName: function(user) {
+    if (!user) return '';
+    var n = String(user.displayName || '').trim();
+    if (!n && user.providerData && user.providerData.length) {
+      for (var i = 0; i < user.providerData.length; i++) {
+        var pd = user.providerData[i] || {};
+        if (pd.displayName && String(pd.displayName).trim()) { n = String(pd.displayName).trim(); break; }
+      }
+    }
+    return n;
+  },
+  _looksLikeEmail: function(v, email) {
+    v = String(v || '').trim();
+    if (!v) return false;
+    if (v.indexOf('@') > -1) return true;
+    if (!email) return false;
+    email = String(email).trim().toLowerCase();
+    var local = email.split('@')[0];
+    return v.toLowerCase() === email || v.toLowerCase() === local;
+  },
   updateDisplayName: async function(name) {
-    if (!this.currentUser) return;
-    await this.currentUser.updateProfile({ displayName: name });
+    var user = this._authUser();
+    if (!user) return;
+    await user.updateProfile({ displayName: name });
     this.currentUser = this.auth.currentUser;
   },
   sendPasswordReset: async function(email) {
     if (!this.auth) throw { code: 'auth/not-ready', message: 'Firebase غير جاهز' };
     return await this.auth.sendPasswordResetEmail(email);
   },
-  getUserId: function() { return this.currentUser ? this.currentUser.uid : null; },
-  getUserEmail: function() { return this.currentUser ? this.currentUser.email : null; },
-  getUserName: function() { return this.currentUser ? (this.currentUser.displayName || '') : ''; },
+  getUserId: function() { var u = this._authUser(); return u ? u.uid : null; },
+  getUserEmail: function() { var u = this._authUser(); return u ? u.email : null; },
+  getUserName: function() { var u = this._authUser(); return u ? (u.displayName || '') : ''; },
+
+  // يحفظ/يصلح بيانات المستخدم الحقيقية (الاسم من مزوّد الدخول، وليس البريد)
+  syncUserProfile: async function(user) {
+    user = user || this._authUser();
+    if (!this.db || !user || !user.uid) return null;
+    var ref = this.db.collection('users').doc(user.uid);
+    var existing = {};
+    try { var snap = await ref.get(); if (snap.exists) existing = snap.data() || {}; } catch(e) {}
+    var realName = this._realName(user);
+    var storedName = String(existing.name || '').trim();
+    var badStored = !storedName || this._looksLikeEmail(storedName, user.email);
+    var patch = {
+      uid: user.uid,
+      email: user.email || existing.email || '',
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    if (realName && (badStored || !existing.name)) patch.name = realName;
+    else if (!existing.name) patch.name = 'مستخدم';
+    if (user.photoURL && !existing.avatar) patch.avatar = user.photoURL;
+    if (!existing.createdAt) patch.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+    if (existing.loyaltyPoints == null) patch.loyaltyPoints = 240;
+    try { await ref.set(patch, { merge: true }); } catch(e) { console.warn('[FB] syncUserProfile:', e.message); return existing; }
+    if (realName && !String(user.displayName || '').trim()) {
+      try { await user.updateProfile({ displayName: realName }); this.currentUser = this.auth.currentUser; } catch(e) {}
+    }
+    var out = Object.assign({}, existing, patch);
+    delete out.updatedAt;
+    delete out.createdAt;
+    return out;
+  },
 
   saveUserProfile: async function(data) {
-    if (!this.db || !this.currentUser) return;
-    data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
-    data.email = this.currentUser.email;
-    data.uid = this.currentUser.uid;
-    await this.db.collection('users').doc(this.currentUser.uid).set(data, { merge: true });
+    var user = this._authUser();
+    if (!this.db || !user) return false;
+    var payload = Object.assign({}, data || {});
+    if (!String(payload.name || '').trim()) delete payload.name;
+    payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+    payload.email = user.email || payload.email || '';
+    payload.uid = user.uid;
+    await this.db.collection('users').doc(user.uid).set(payload, { merge: true });
+    return true;
   },
   getUserProfile: async function() {
-    if (!this.db || !this.currentUser) return null;
-    try { var doc = await this.db.collection('users').doc(this.currentUser.uid).get(); return doc.exists ? doc.data() : null; } catch(e) { return null; }
+    var user = this._authUser();
+    if (!this.db || !user) return null;
+    try { var doc = await this.db.collection('users').doc(user.uid).get(); return doc.exists ? doc.data() : null; } catch(e) { return null; }
   },
   getAllUsers: async function() {
     if (!this.db) return [];

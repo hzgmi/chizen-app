@@ -11627,9 +11627,21 @@ var APP={
     var self=this;
     // ★ التمييز بين المستخدم الحقيقي والزائر (Anonymous) ★
     var isAnonymous = u.isAnonymous || (!u.email && !u.displayName);
-    var displayName = isAnonymous ? 'زائر' : (u.displayName || (u.email ? u.email.split('@')[0] : 'مستخدم'));
+    var authName = String(u.displayName || '').trim();
+    // لا نستخدم البريد كاسم أبداً — الاسم الحقيقي من مزوّد الدخول أو "مستخدم"
+    var displayName = isAnonymous ? 'زائر' : (authName || 'مستخدم');
     self.state.user = { name: displayName, email: u.email || '', uid: u.uid, isGuest: isAnonymous };
     self.updateUserUI();
+    // حفظ/إصلاح الاسم الحقيقي في Firestore (Google/Facebook/بريد/جوال)
+    if (!isAnonymous && window.FB && FB.syncUserProfile) {
+      FB.syncUserProfile(u).then(function(p){
+        var nm = p && String(p.name || '').trim();
+        if (nm && nm.indexOf('@') === -1 && self.state.user && !self.state.user.isGuest) {
+          self.state.user.name = nm;
+          try { self.updateUserUI(); self.saveState(); } catch(e) {}
+        }
+      }).catch(function(){});
+    }
     // [FCM] onUserReady hook — استعادة التوكن وحفظه بعد الدخول
     try {
       if (!window.FCM_TOKEN) {
@@ -11652,7 +11664,7 @@ var APP={
         setTimeout(loadProducts, 50); // 50ms بدلاً من 500ms
         return;
       }
-      FB.getUserProfile().then(function(p){if(p&&p.loyaltyPoints)self.state.loyaltyPoints=p.loyaltyPoints;self.updateLoyalty();var nm=p&&(p.name||p.displayName||p.fullName);if(nm&&self.state.user&&!self.state.user.isGuest){self.state.user.name=nm;try{self.updateUserUI()}catch(e){}}});
+      FB.getUserProfile().then(function(p){if(p&&p.loyaltyPoints)self.state.loyaltyPoints=p.loyaltyPoints;self.updateLoyalty();var nm=p&&(p.name||p.fullName);var authNm=String(u.displayName||'').trim();var emailLocal=String(u.email||'').toLowerCase().split('@')[0];var badNm=nm&&(String(nm).indexOf('@')>-1||String(nm).toLowerCase()===emailLocal);if((!nm||badNm)&&authNm){nm=authNm;try{FB.saveUserProfile({name:authNm});}catch(e){}}if(nm&&self.state.user&&!self.state.user.isGuest){self.state.user.name=nm;try{self.updateUserUI()}catch(e){}}});
       FB.listenToProducts(function(d){
         self.products = d || [];
         self.renderProducts();
@@ -11875,7 +11887,7 @@ var APP={
         type: type,
         userId: FB.currentUser.uid,
         userEmail: FB.currentUser.email || '',
-        userName: (FB.currentUser.displayName || FB.currentUser.email || 'مستخدم'),
+        userName: (FB.currentUser.displayName || (window.APP && APP.state && APP.state.user && APP.state.user.name) || 'مستخدم'),
         data: data,
         status: 'pending',
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -13956,8 +13968,20 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   },
   
   editProfile:function(){
-    var self=this;var u=this.state.user||{name:'User'};
-    this.showPrompt('الاسم الكامل',u.name,function(name){if(!name||name.length<2){self.toast('قصير', 'err');return;}self.state.user.name=name;self.saveState();self.updateUserUI();if(window.FB&&FB.ready)try{FB.updateDisplayName(name);FB.saveUserProfile({name:name});}catch(e){}self.toast('✓', 'suc');});
+    var self=this;var u=this.state.user||{name:'مستخدم'};
+    this.showPrompt('الاسم الكامل',u.name,function(name){
+      name=(name||'').trim();
+      if(!name||name.length<2){self.toast('الاسم قصير جداً', 'err');return;}
+      self.state.user.name=name;self.saveState();self.updateUserUI();
+      if(window.FB&&FB.ready&&FB.currentUser){
+        try{ if(FB.updateDisplayName) Promise.resolve(FB.updateDisplayName(name)).catch(function(){}); }catch(e){}
+        try{
+          if(FB.saveUserProfile){
+            Promise.resolve(FB.saveUserProfile({name:name})).then(function(){self.toast('✓ تم حفظ الاسم','suc');}).catch(function(){self.toast('فشل حفظ الاسم','err');});
+          } else { self.toast('✓','suc'); }
+        }catch(e){ self.toast('فشل حفظ الاسم','err'); }
+      } else { self.toast('✓ تم حفظ الاسم محلياً','suc'); }
+    });
   },
   
   deleteAccount:function(){
@@ -14312,7 +14336,7 @@ window.sendWelcomeIfNeeded = async function(user) {
         lastWelcomeAt: now,
         platform: 'android',
         email: user.email || '',
-        name: user.displayName || 'صديقنا'
+        name: String(user.displayName || '').trim() || 'مستخدم'
       }, { merge: true });
       await enqueueWelcome('new', user);
       console.log('[WELCOME] new user welcomed');
@@ -14320,6 +14344,12 @@ window.sendWelcomeIfNeeded = async function(user) {
     }
 
     var d = snap.data() || {};
+    var realName = String(user.displayName || '').trim();
+    var emailLocal = String(user.email || '').toLowerCase().split('@')[0];
+    // إصلاح أي اسم قديم محفوظ كبريد إلكتروني أو جزء منه
+    if (realName && (!d.name || String(d.name).indexOf('@') > -1 || String(d.name).toLowerCase() === emailLocal)) {
+      try { await ref.update({ name: realName }); d.name = realName; } catch(e) {}
+    }
     var createdAt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().getTime() : 0;
     var lastActive = d.lastActiveAt || 0;
     var lastWelcome = d.lastWelcomeAt || 0;
@@ -14743,7 +14773,7 @@ window.addEventListener('load', function() {
       
       var request = {
         userId: FB.currentUser.uid,
-        userName: (FB.currentUser.displayName || FB.currentUser.email || 'مستخدم'),
+        userName: (FB.currentUser.displayName || (window.APP && APP.state && APP.state.user && APP.state.user.name) || 'مستخدم'),
         userEmail: FB.currentUser.email || '',
         points: pkg.points,
         price: pkg.price,
@@ -16174,7 +16204,7 @@ document.addEventListener('keydown', function(e) {
     var displayName = '';
     if (u && u.displayName) displayName = u.displayName;
     else if (appUser && appUser.name) displayName = appUser.name;
-    else if (u && u.email) displayName = u.email.split('@')[0];
+    else displayName = 'عميل';
     
     var firstName = getFirstName(displayName);
     el.textContent = firstName;
@@ -22694,7 +22724,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
         if (profileTxt && profileTxt.querySelector(".v318-login-text")) {
           profileTxt.innerHTML = '<div class="chz-prof-name" id="chz-prof-name-dynamic">مرحباً</div><div class="chz-prof-welcome">أهلاً بك</div>';
         }
-        var displayName = user.displayName || (user.email ? user.email.split("@")[0] : "مستخدم");
+        var displayName = String(user.displayName || '').trim() || 'مستخدم';
         if (window.APP && window.APP.state && window.APP.state.user && window.APP.state.user.name) {
           displayName = window.APP.state.user.name;
         }
@@ -24115,11 +24145,24 @@ body #sc-home #flash-c .flash-card {
       }
       return true;
     });
+    // إذا لم توجد عروض خاطفة مفعّلة، اعرض مختارات (خصومات أولاً) بدل إخفاء القسم
+    var isFallback = flashItems.length === 0;
+    if (isFallback) {
+      var discounted = products.filter(function(p){
+        var o = Number(p.oldPrice != null ? p.oldPrice : p.old) || 0;
+        var c = Number(p.price != null ? p.price : p.priceYER) || 0;
+        return o > 0 && c > 0 && o > c;
+      });
+      flashItems = (discounted.length ? discounted : products).slice();
+    }
     for (var _si = flashItems.length - 1; _si > 0; _si--) {
       var _sj = Math.floor(Math.random() * (_si + 1));
       var _st = flashItems[_si]; flashItems[_si] = flashItems[_sj]; flashItems[_sj] = _st;
     }
     flashItems = flashItems.slice(0, 10);
+
+    var flashTitle = document.querySelector('#flash-sec .stl');
+    if (flashTitle) flashTitle.textContent = isFallback ? '✨ مختارات لك' : '⚡ عروض خاطفة';
     
     if (flashItems.length === 0) { c.innerHTML = ''; return; }
     
@@ -24138,10 +24181,10 @@ body #sc-home #flash-c .flash-card {
       var disc = (op > py) ? Math.round(((op - py)/op)*100) : 0;
       var sar = py / rates.SAR;
       var usd = py / rates.USD;
-      var rem = Number(p.flashStock) || 0;
+      var rem = isFallback ? (Number(p.stock != null ? p.stock : p.qty) || 0) : (Number(p.flashStock) || 0);
       var img = p.img || (p.images && p.images[0]) || 'https://via.placeholder.com/300';
-      var progress = rem < 5 ? 90 : (rem < 10 ? 60 : 30);
-      var limitedBadge = rem <= 5 ? '<div class="badge-limited">🔥 كمية محدودة</div>' : '';
+      var progress = isFallback ? 100 : (rem < 5 ? 90 : (rem < 10 ? 60 : 30));
+      var limitedBadge = (!isFallback && rem <= 5) ? '<div class="badge-limited">🔥 كمية محدودة</div>' : '';
       
       out += '<div class="flash-card-new" onclick="APP.openProduct(\'' + (p.id||'') + '\')">';
       out += '<div class="flash-img-wrapper"><img src="' + img + '"><div class="timer-badge">⚡</div>';
@@ -24153,7 +24196,7 @@ body #sc-home #flash-c .flash-card {
       out += '</div>';
       out += '<div class="currency-box"><div class="currency-row"><span><span class="currency-symbol sym-sar">﷼</span> SAR</span><strong>' + sar.toFixed(2) + '</strong></div><div class="currency-row"><span><span class="currency-symbol sym-usd">$</span> USD</span><strong>' + usd.toFixed(2) + '</strong></div></div>';
       out += '<div class="progress-container"><div class="progress-bar" style="width:' + progress + '%;"></div></div>';
-      out += '<div class="sold-text">' + limitedBadge + '<span class="stock-count">بقي ' + rem + ' قطع</span></div>';
+      out += '<div class="sold-text">' + limitedBadge + '<span class="stock-count">' + (isFallback ? (rem > 0 ? 'متوفر — ' + rem + ' قطعة' : 'متوفر الآن') : ('بقي ' + rem + ' قطع')) + '</span></div>';
       out += '<button class="btn-add-flash-cart" onclick="event.stopPropagation(); APP.addCart(\'' + (p.id||'') + '\', 1); if(APP.toast) APP.toast(\'✅ أضيف للسلة\', \'suc\');">🛒 أضف للسلة</button>';
       out += '</div>';
     });

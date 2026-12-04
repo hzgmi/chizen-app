@@ -798,16 +798,30 @@ var AUTH = {
       try {
         var redirectUser = await FB.handleGoogleRedirect();
         if (redirectUser) {
-          var existing = await FB.getUserProfile();
-          if (!existing) { await FB.saveUserProfile({ name: redirectUser.displayName || 'مستخدم', email: redirectUser.email || '', phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+          await self.ensureProfile(redirectUser);
           self.redirect(); return true;
         }
       } catch(e) { console.warn('Redirect check failed:', e); }
       return false;
     })(), 4000, false).then(function(redirected){
       if (redirected) return;
-      try { FB.onAuthChange(function(user) { if (user && !user.isAnonymous && !self._redirecting) { self.redirect(); } }); } catch(e) { console.warn('onAuthChange failed:', e); }
+      try { FB.onAuthChange(function(user) { if (user && !user.isAnonymous && !self._redirecting) { self.ensureProfile(user).then(function(){ self.redirect(); }); } }); } catch(e) { console.warn('onAuthChange failed:', e); }
     });
+  },
+  // يحفظ بيانات المستخدم الحقيقية بعد أي طريقة تسجيل دخول (Google / Facebook / بريد / جوال)
+  ensureProfile: async function(user) {
+    try {
+      if (!window.FB) return null;
+      var u = user || (FB.auth && FB.auth.currentUser) || FB.currentUser;
+      if (!u) return null;
+      if (FB.syncUserProfile) return await withTimeout(FB.syncUserProfile(u), 10000, null);
+      var existing = await withTimeout(FB.getUserProfile(), 5000, null);
+      if (!existing) {
+        var nm = String(u.displayName || '').trim() || 'مستخدم';
+        await withTimeout(FB.saveUserProfile({ name: nm, email: u.email || '', phone: u.phoneNumber || '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null);
+      }
+      return existing;
+    } catch(e) { console.warn('ensureProfile failed:', e && e.message); return null; }
   },
   waitForFB: function(timeout) { return new Promise(function(resolve) { var start = Date.now(); (function check() { if (window.FB && window.FB.ready) return resolve(true); if (Date.now() - start > timeout) return resolve(false); setTimeout(check, 100); })(); }); },
   showScreen: function(id) {
@@ -943,9 +957,9 @@ var AUTH = {
     this._setBusy(true); this.setLoading('btn-verify-otp', true); this.clearOTPError();
     try {
       var result = await withTimeout(this._confirmationResult.confirm(code), 15000, null); if (!result) throw new Error('timeout');
-      var user = result.user; var existing = null;
-      try { existing = await withTimeout(FB.getUserProfile(), 5000, null); } catch(e) {}
-      if (!existing) { await withTimeout(FB.saveUserProfile({ name: user.displayName || 'مستخدم', email: user.email || '', phone: user.phoneNumber || this._phoneNumber, phoneVerified: true, loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null); }
+      var user = result.user;
+      await this.ensureProfile(user);
+      try { await withTimeout(FB.saveUserProfile({ phone: user.phoneNumber || this._phoneNumber, phoneVerified: true }), 8000, null); } catch(e) {}
       this.redirect();
     } catch(e) {
       this.setLoading('btn-verify-otp', false); this._setBusy(false);
@@ -966,7 +980,8 @@ var AUTH = {
     /* تم إزالة فحص _fbReady — Firebase جاهز دائماً */
     this._setBusy(true); this.setLoading('btn-login', true);
     try {
-      await withTimeout(FB.loginEmail(email, pass), 20000, null);
+      var cred = await withTimeout(FB.loginEmail(email, pass), 20000, null);
+      await this.ensureProfile(cred && cred.user);
       try { if (remember) localStorage.setItem('chizen_remember_email', email); else localStorage.removeItem('chizen_remember_email'); } catch(e) {}
       this.redirect();
     } catch (e) {
@@ -997,6 +1012,7 @@ var AUTH = {
       await withTimeout(FB.signupEmail(email, pass), 20000, null);
       await withTimeout(FB.saveUserProfile({ name: name, email: email, phone: phone, loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 10000, null);
       try { await withTimeout(FB.updateDisplayName(name), 5000, null); } catch(e) {}
+      await this.ensureProfile();
       this.redirect();
     } catch (e) {
       this.setLoading('btn-signup', false); this._setBusy(false);
@@ -1019,8 +1035,7 @@ var AUTH = {
       if (isMobile) { this.showOverlay('جاري التحويل إلى Google...'); await FB.auth.signInWithRedirect(provider); return; }
       var result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null); if (!result) throw new Error('timeout');
       if (result.user) {
-        var existing = await withTimeout(FB.getUserProfile(), 5000, null);
-        if (!existing) { await withTimeout(FB.saveUserProfile({ name: result.user.displayName || 'مستخدم', email: result.user.email, phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null); }
+        await this.ensureProfile(result.user);
         this.redirect();
       } else { this.setLoading('btn-google', false); this._setBusy(false); }
     } catch (e) {
@@ -1043,8 +1058,7 @@ var AUTH = {
       if (isMobile) { this.showOverlay('جاري التحويل إلى Facebook...'); await FB.auth.signInWithRedirect(provider); return; }
       var result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null); if (!result) throw new Error('timeout');
       if (result.user) {
-        var existing = await withTimeout(FB.getUserProfile(), 5000, null);
-        if (!existing) { await withTimeout(FB.saveUserProfile({ name: result.user.displayName || 'مستخدم', email: result.user.email || '', phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null); }
+        await this.ensureProfile(result.user);
         this.redirect();
       } else { this.setLoading('btn-facebook', false); this._setBusy(false); }
     } catch (e) {
