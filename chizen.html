@@ -27237,8 +27237,13 @@ function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(M
 var _pick=null,_pickKey='';
 function pickRows(L,key){
 if(_pick&&_pickKey===key)return _pick;
-var sh=shuffle(L);
-_pick={nw:sh.slice(0,10),ds:sh.filter(function(p){var o=Number(p.oldPrice!=null?p.oldPrice:p.old)||0;var c=Number(p.price!=null?p.price:p.priceYER)||0;return o>0&&c>0&&o>c}).slice(0,10)};
+var nw=L.slice().sort(function(a,b){return ts(b)-ts(a)}).slice(0,10);
+var seen={};nw.forEach(function(p){if(p&&p.id)seen[p.id]=1});
+var pool=L.filter(function(p){return !p.id||!seen[p.id]});
+if(pool.length<6)pool=L.slice();
+var sug=shuffle(pool).slice(0,10);
+var ds=shuffle(L.filter(function(p){var o=Number(p.oldPrice!=null?p.oldPrice:p.old)||0;var c=Number(p.price!=null?p.price:p.priceYER)||0;return o>0&&c>0&&o>c})).slice(0,10);
+_pick={nw:nw,sug:sug,ds:ds};
 _pickKey=key;return _pick}
 function render(show,force){
 var A=window.APP;if(!A||!A.products||!A.products.length)return;
@@ -27249,7 +27254,7 @@ box.style.display=show?'':'none';
 var L=A.products;var _rr=(A.getRates?A.getRates():{SAR:0,USD:0});var k=L.length+':'+(L[0]&&L[0].id)+':'+_rr.SAR+':'+_rr.USD;
 if(box._k===k&&!force)return;box._k=k;
 var picks=pickRows(L,k);
-box.innerHTML=row('✨ مقترحات لك',picks.nw,false)+row('🏷️ تخفيضات',picks.ds,true)}
+box.innerHTML=row('🆕 وصل حديثاً',picks.nw,false)+row('✨ مقترحات لك',picks.sug,false)+row('🏷️ تخفيضات',picks.ds,true)}
 window.__chzRefreshRows=function(){try{render(true,true)}catch(x){}};
 window.__chzRerollRows=function(){_pick=null;_pickKey='';try{render(true,true)}catch(x){}};
 window.addEventListener('pageshow',function(ev){if(ev.persisted){try{if(window.APP&&APP.renderProducts)APP.renderProducts();}catch(x){};try{window.__chzRerollRows()}catch(x){}}});
