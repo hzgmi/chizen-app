@@ -12081,12 +12081,25 @@ var APP={
     }
     
     if(!list){
-      // Randomize order on each app entry/load
-      list = this.products.slice();
-      for (var _ri = list.length - 1; _ri > 0; _ri--) {
-        var _rj = Math.floor(Math.random() * (_ri + 1));
-        var _rt = list[_ri]; list[_ri] = list[_rj]; list[_rj] = _rt;
+      // Randomize once per app entry/load (stable while browsing, new on each reload)
+      if(!window.__chzHomeList || window.__chzHomeList._src !== this.products){
+        var _arr = this.products.slice();
+        for (var _ri = _arr.length - 1; _ri > 0; _ri--) {
+          var _rj = Math.floor(Math.random() * (_ri + 1));
+          var _rt = _arr[_ri]; _arr[_ri] = _arr[_rj]; _arr[_rj] = _rt;
+        }
+        // Never show the same first product twice in a row across entries
+        try {
+          var _lastFirst = localStorage.getItem('chz_home_first');
+          if (_arr.length > 1 && _lastFirst && String(_arr[0].id) === _lastFirst) {
+            _arr.push(_arr.shift());
+          }
+          if (_arr.length) localStorage.setItem('chz_home_first', String(_arr[0].id));
+        } catch(e) {}
+        _arr._src = this.products;
+        window.__chzHomeList = _arr;
       }
+      list = window.__chzHomeList;
     }
     if(!list.length){
         c.innerHTML='<div class="empty-state"><div class="empty-icon">🛍️</div><div class="empty-title">لا توجد منتجات حالياً</div><div class="empty-sub">تفقدنا قريباً، نعمل على إضافة منتجات رائعة لك!</div></div>';
@@ -12180,8 +12193,13 @@ var APP={
     var _prodCount = (this.products || []).length;
     dbg.textContent = 'FLASH: ' + _prodCount + ' products';
 
-    // كل المنتجات (بدون فلتر — fallback لأول 10)
-    var items = (this.products || []).slice(0, 10);
+    // كل المنتجات (بدون فلتر — fallback لعشرة عشوائية كل مرة)
+    var items = (this.products || []).slice();
+    for (var _fi = items.length - 1; _fi > 0; _fi--) {
+      var _fj = Math.floor(Math.random() * (_fi + 1));
+      var _ft = items[_fi]; items[_fi] = items[_fj]; items[_fj] = _ft;
+    }
+    items = items.slice(0, 10);
     if (!items.length) {
       c.innerHTML = '<div style="padding:20px;text-align:center;color:#888;">لا توجد منتجات</div>';
       return;
@@ -24096,7 +24114,12 @@ body #sc-home #flash-c .flash-card {
         if (end < new Date().getTime()) return false;
       }
       return true;
-    }).slice(0, 10);
+    });
+    for (var _si = flashItems.length - 1; _si > 0; _si--) {
+      var _sj = Math.floor(Math.random() * (_si + 1));
+      var _st = flashItems[_si]; flashItems[_si] = flashItems[_sj]; flashItems[_sj] = _st;
+    }
+    flashItems = flashItems.slice(0, 10);
     
     if (flashItems.length === 0) { c.innerHTML = ''; return; }
     
@@ -27210,6 +27233,13 @@ h+='</div><button class="chz-hbtn" onclick="event.stopPropagation();APP.addCart(
 return h}
 function row(t,l,old){return l.length?'<div class="chz-h-title">'+t+'</div><div class="chz-h-row">'+l.map(function(p){return card(p,old)}).join('')+'</div>':''}
 function ts(p){return p.createdAt&&p.createdAt.seconds?p.createdAt.seconds:0}
+function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+var _pick=null,_pickKey='';
+function pickRows(L,key){
+if(_pick&&_pickKey===key)return _pick;
+var sh=shuffle(L);
+_pick={nw:sh.slice(0,10),ds:sh.filter(function(p){var o=Number(p.oldPrice!=null?p.oldPrice:p.old)||0;var c=Number(p.price!=null?p.price:p.priceYER)||0;return o>0&&c>0&&o>c}).slice(0,10)};
+_pickKey=key;return _pick}
 function render(show,force){
 var A=window.APP;if(!A||!A.products||!A.products.length)return;
 var pr=document.getElementById('prods');if(!pr)return;
@@ -27218,10 +27248,16 @@ if(!box){box=document.createElement('div');box.id='chz-hrows';sec.parentNode.ins
 box.style.display=show?'':'none';
 var L=A.products;var _rr=(A.getRates?A.getRates():{SAR:0,USD:0});var k=L.length+':'+(L[0]&&L[0].id)+':'+_rr.SAR+':'+_rr.USD;
 if(box._k===k&&!force)return;box._k=k;
-var nw=L.slice().sort(function(a,b){return ts(b)-ts(a)}).slice(0,10);
-var ds=L.filter(function(p){return p.old&&p.price&&p.old>p.price}).slice(0,10);
-box.innerHTML=row('🆕 وصل حديثاً',nw,false)+row('🏷️ تخفيضات',ds,true)}
+var picks=pickRows(L,k);
+box.innerHTML=row('✨ مقترحات لك',picks.nw,false)+row('🏷️ تخفيضات',picks.ds,true)}
 window.__chzRefreshRows=function(){try{render(true,true)}catch(x){}};
+window.__chzRerollRows=function(){_pick=null;_pickKey='';try{render(true,true)}catch(x){}};
+window.addEventListener('pageshow',function(ev){if(ev.persisted){try{if(window.APP&&APP.renderProducts)APP.renderProducts();}catch(x){};try{window.__chzRerollRows()}catch(x){}}});
+var _hiddenAt=0;
+document.addEventListener('visibilitychange',function(){
+if(document.visibilityState==='hidden'){_hiddenAt=Date.now();return}
+if(_hiddenAt&&Date.now()-_hiddenAt>180000){_hiddenAt=0;try{if(window.APP&&APP.renderProducts)APP.renderProducts()}catch(x){};try{window.__chzRerollRows()}catch(x){}}
+});
 function hook(){var A=window.APP;if(!A||!A.renderProducts||A.renderProducts._chz)return;
 var o=A.renderProducts;A.renderProducts=function(l,t){var r=o.apply(this,arguments);try{if(!t||t.id==='prods')render(!l,true)}catch(x){console.warn('[chz-rows]',x)}return r};A.renderProducts._chz=1}
 var n=0,iv=setInterval(function(){hook();if(!document.getElementById('chz-hrows')){try{render(true,false)}catch(x){}}if(++n>12)clearInterval(iv)},1000);
