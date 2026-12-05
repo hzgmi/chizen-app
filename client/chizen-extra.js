@@ -332,17 +332,18 @@
       el.innerHTML = '<div style="padding:14px 16px;background:linear-gradient(135deg,rgba(0,212,160,.13),rgba(0,223,255,.08));border:1px solid rgba(0,212,160,.3);border-radius:14px;display:flex;align-items:center;gap:12px;cursor:pointer;" onclick="APP.goTab(\'orders\')"><div style="width:42px;height:42px;background:rgba(0,212,160,.2);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;">🚚</div><div style="flex:1;"><div style="font-size:13px;font-weight:900;color:var(--cr);">طلبك #' + esc((po.id||'').substring(0,10)) + ' قيد التتبع</div><div style="font-size:11px;color:var(--mt);margin-top:2px;">اضغط لتتبع</div></div><div style="color:var(--gn);font-size:20px;font-weight:900;">›</div></div>';
     };
 
-    /* ═══ 15. عرض العروض الخاطفة ═══ */
+    /* ═══ 15. عرض العروض الخاطفة — تفويض للمحرّك الموحّد (لا يخفي القسم) ═══ */
+    var _chzOrigRenderFlash = A.renderFlash;
     A.renderFlash = function() {
-      var c = document.getElementById('flash-c');
       var sec = document.getElementById('flash-sec');
-      if (!c) return;
-      var items = this.products.filter(function(p) { return p.old && (p.old - p.price) / p.old > 0.15; }).slice(0, 6);
-      if (!items.length) { if (sec) sec.style.display = 'none'; return; }
-      if (sec) sec.style.display = 'block';
-      c.innerHTML = items.map(function(p) {
-        return '<div style="flex-shrink:0;width:130px;background:var(--nav);border:1.5px solid var(--bd);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="APP.openProduct(\'' + esc(p.id) + '\')"><div style="height:100px;position:relative;overflow:hidden;"><img src="' + esc(p.img||'') + '" style="width:100%;height:100%;object-fit:cover;"><div style="position:absolute;top:6px;right:6px;background:linear-gradient(135deg,#ff4d6d,#ff8b45);color:#fff;font-size:9px;font-weight:900;padding:3px 7px;border-radius:6px;">⚡ ' + esc(p.badge||'') + '</div></div><div style="padding:8px;"><div style="font-size:11px;font-weight:700;color:var(--cr);margin-bottom:4px;line-height:1.3;height:28px;overflow:hidden;">' + esc(p.name) + '</div><div style="display:flex;align-items:baseline;gap:4px;"><span style="font-size:13px;font-weight:900;color:var(--pl);">' + esc(p.price) + '</span><span style="font-size:9px;color:var(--mt2);text-decoration:line-through;">' + esc(p.old) + '</span></div></div></div>';
-      }).join('');
+      // لا تترك القسم مخفياً من أي نسخة قديمة
+      if (sec && sec.style.display === 'none') sec.style.display = '';
+      if (typeof window.__chzRefreshFlash === 'function') {
+        try { window.__chzRefreshFlash(); return; } catch(e) {}
+      }
+      if (typeof _chzOrigRenderFlash === 'function') {
+        try { return _chzOrigRenderFlash.apply(this, arguments); } catch(e) {}
+      }
     };
 
     /* ═══ 16. عرض العلامات التجارية ═══ */

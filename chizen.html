@@ -14064,7 +14064,7 @@ else APP.init();
 <script src="client/my-bookings-reminders.js"></script>
 <script src="client/my-bookings-v3.js"></script>
 <script src="client/product-view.js?v=1"></script>
-<script src="client/chizen-extra.js?v=2026-12-03-yer1"></script>
+<script src="client/chizen-extra.js?v=2026-12-05-flashfix1"></script>
 
 
 
@@ -24136,24 +24136,34 @@ body #sc-home #flash-c .flash-card {
     if (!c || !window.APP || !window.APP.products) return;
     
     var products = window.APP.products;
+    var _nowMs = Date.now();
+    function _isOn(v){ return v === true || v === 1 || v === '1' || String(v).toLowerCase() === 'true'; }
+    function _endMs(v){ if(!v) return 0; var t = new Date(v).getTime(); return isNaN(t) ? 0 : t; }
+    function _flashLimit(p){
+      var s = p.flashStock;
+      if (s === null || s === undefined || s === '') return null; // بلا حد كمية
+      var n = Number(s);
+      return isFinite(n) ? n : null;
+    }
+    // العروض الخاطفة الحقيقية (مفعّلة أو مجدولة بوقت انتهاء مستقبلي)
     var flashItems = products.filter(function(p){
-      if (p.flashEnabled !== true) return false;
-      if (Number(p.flashStock) <= 0) return false;
-      if (p.flashEndsAt) {
-        var end = new Date(p.flashEndsAt).getTime();
-        if (end < new Date().getTime()) return false;
-      }
+      var enabled = _isOn(p.flashEnabled);
+      var scheduled = (Number(p.flashPrice) > 0) && (_endMs(p.flashEndsAt) > _nowMs);
+      if (!enabled && !scheduled) return false;
+      var lim = _flashLimit(p);
+      if (lim !== null && lim <= 0) return false; // نفدت الكمية صراحةً فقط
+      var end = _endMs(p.flashEndsAt);
+      if (end && end < _nowMs) return false;      // انتهى العرض
       return true;
     });
-    // إذا لم توجد عروض خاطفة مفعّلة، اعرض مختارات (خصومات أولاً) بدل إخفاء القسم
     var isFallback = flashItems.length === 0;
+    // لا يوجد عرض مفعّل؟ استخدم المنتجات المخفّضة فعلياً كعروض خاطفة (بنفس القسم والعنوان)
     if (isFallback) {
-      var discounted = products.filter(function(p){
+      flashItems = products.filter(function(p){
         var o = Number(p.oldPrice != null ? p.oldPrice : p.old) || 0;
         var c = Number(p.price != null ? p.price : p.priceYER) || 0;
         return o > 0 && c > 0 && o > c;
       });
-      flashItems = (discounted.length ? discounted : products).slice();
     }
     for (var _si = flashItems.length - 1; _si > 0; _si--) {
       var _sj = Math.floor(Math.random() * (_si + 1));
@@ -24161,16 +24171,23 @@ body #sc-home #flash-c .flash-card {
     }
     flashItems = flashItems.slice(0, 10);
 
+    var flashSec = document.getElementById('flash-sec');
     var flashTitle = document.querySelector('#flash-sec .stl');
-    if (flashTitle) flashTitle.textContent = isFallback ? '✨ مختارات لك' : '⚡ عروض خاطفة';
-    
-    if (flashItems.length === 0) { c.innerHTML = ''; return; }
+    if (flashTitle) flashTitle.textContent = '⚡ عروض خاطفة';
+
+    if (flashItems.length === 0) {
+      // لا توجد عروض ولا خصومات: أخفِ القسم بالكامل بدل عرض شيء آخر مكانه
+      if (flashSec) flashSec.style.display = 'none';
+      c.innerHTML = '';
+      return;
+    }
+    if (flashSec) flashSec.style.display = '';
     
     var rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
     var out = '';
     flashItems.forEach(function(p){
       var _cur = (window.APP && APP.productCurrency) ? APP.productCurrency(p) : 'YER';
-      var _flashRaw = Number(p.flashPrice) || 0;
+      var _flashRaw = isFallback ? 0 : (Number(p.flashPrice) || 0);
       var py;
       if (_flashRaw > 0) {
         py = (_cur === 'SAR') ? (_flashRaw * rates.SAR) : (_cur === 'USD') ? (_flashRaw * rates.USD) : _flashRaw;
@@ -24181,10 +24198,12 @@ body #sc-home #flash-c .flash-card {
       var disc = (op > py) ? Math.round(((op - py)/op)*100) : 0;
       var sar = py / rates.SAR;
       var usd = py / rates.USD;
-      var rem = isFallback ? (Number(p.stock != null ? p.stock : p.qty) || 0) : (Number(p.flashStock) || 0);
+      var lim = _flashLimit(p);
+      var hasLimit = !isFallback && lim !== null && lim > 0;
+      var rem = isFallback ? (Number(p.stock != null ? p.stock : p.qty) || 0) : (hasLimit ? lim : (Number(p.stock != null ? p.stock : p.qty) || 0));
       var img = p.img || (p.images && p.images[0]) || 'https://via.placeholder.com/300';
-      var progress = isFallback ? 100 : (rem < 5 ? 90 : (rem < 10 ? 60 : 30));
-      var limitedBadge = (!isFallback && rem <= 5) ? '<div class="badge-limited">🔥 كمية محدودة</div>' : '';
+      var progress = isFallback ? Math.min(95, Math.max(25, disc * 2)) : (hasLimit ? (rem < 5 ? 90 : (rem < 10 ? 60 : 30)) : 100);
+      var limitedBadge = (hasLimit && rem <= 5) ? '<div class="badge-limited">🔥 كمية محدودة</div>' : '';
       
       out += '<div class="flash-card-new" onclick="APP.openProduct(\'' + (p.id||'') + '\')">';
       out += '<div class="flash-img-wrapper"><img src="' + img + '"><div class="timer-badge">⚡</div>';
@@ -24196,7 +24215,7 @@ body #sc-home #flash-c .flash-card {
       out += '</div>';
       out += '<div class="currency-box"><div class="currency-row"><span><span class="currency-symbol sym-sar">﷼</span> SAR</span><strong>' + sar.toFixed(2) + '</strong></div><div class="currency-row"><span><span class="currency-symbol sym-usd">$</span> USD</span><strong>' + usd.toFixed(2) + '</strong></div></div>';
       out += '<div class="progress-container"><div class="progress-bar" style="width:' + progress + '%;"></div></div>';
-      out += '<div class="sold-text">' + limitedBadge + '<span class="stock-count">' + (isFallback ? (rem > 0 ? 'متوفر — ' + rem + ' قطعة' : 'متوفر الآن') : ('بقي ' + rem + ' قطع')) + '</span></div>';
+      out += '<div class="sold-text">' + limitedBadge + '<span class="stock-count">' + (isFallback ? (rem > 0 ? 'متوفر — ' + rem + ' قطعة' : 'متوفر الآن') : (hasLimit ? ('بقي ' + rem + ' قطع') : 'عرض محدود')) + '</span></div>';
       out += '<button class="btn-add-flash-cart" onclick="event.stopPropagation(); APP.addCart(\'' + (p.id||'') + '\', 1); if(APP.toast) APP.toast(\'✅ أضيف للسلة\', \'suc\');">🛒 أضف للسلة</button>';
       out += '</div>';
     });
