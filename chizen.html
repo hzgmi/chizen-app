@@ -24146,7 +24146,7 @@ body #sc-home #flash-c .flash-card {
       return isFinite(n) ? n : null;
     }
     // العروض الخاطفة الحقيقية (مفعّلة أو مجدولة بوقت انتهاء مستقبلي)
-    var flashItems = products.filter(function(p){
+    var realFlash = products.filter(function(p){
       var enabled = _isOn(p.flashEnabled);
       var scheduled = (Number(p.flashPrice) > 0) && (_endMs(p.flashEndsAt) > _nowMs);
       if (!enabled && !scheduled) return false;
@@ -24156,20 +24156,23 @@ body #sc-home #flash-c .flash-card {
       if (end && end < _nowMs) return false;      // انتهى العرض
       return true;
     });
-    var isFallback = flashItems.length === 0;
-    // لا يوجد عرض مفعّل؟ استخدم المنتجات المخفّضة فعلياً كعروض خاطفة (بنفس القسم والعنوان)
-    if (isFallback) {
-      flashItems = products.filter(function(p){
-        var o = Number(p.oldPrice != null ? p.oldPrice : p.old) || 0;
-        var c = Number(p.price != null ? p.price : p.priceYER) || 0;
-        return o > 0 && c > 0 && o > c;
-      });
+    var realIds = {};
+    realFlash.forEach(function(p){ if (p && p.id) realIds[p.id] = 1; });
+    // املأ بقية الصف بمنتجات مخفّضة فعلياً (بدون تكرار عروض الفلاش)
+    var fillers = products.filter(function(p){
+      if (p && p.id && realIds[p.id]) return false;
+      var o = Number(p.oldPrice != null ? p.oldPrice : p.old) || 0;
+      var c = Number(p.price != null ? p.price : p.priceYER) || 0;
+      return o > 0 && c > 0 && o > c;
+    });
+    for (var _fi = fillers.length - 1; _fi > 0; _fi--) {
+      var _fj = Math.floor(Math.random() * (_fi + 1));
+      var _ft = fillers[_fi]; fillers[_fi] = fillers[_fj]; fillers[_fj] = _ft;
     }
-    for (var _si = flashItems.length - 1; _si > 0; _si--) {
-      var _sj = Math.floor(Math.random() * (_si + 1));
-      var _st = flashItems[_si]; flashItems[_si] = flashItems[_sj]; flashItems[_sj] = _st;
+    var flashItems = realFlash.slice(0, 10);
+    for (var _xi = 0; _xi < fillers.length && flashItems.length < 10; _xi++) {
+      flashItems.push(fillers[_xi]);
     }
-    flashItems = flashItems.slice(0, 10);
 
     var flashSec = document.getElementById('flash-sec');
     var flashTitle = document.querySelector('#flash-sec .stl');
@@ -24186,6 +24189,7 @@ body #sc-home #flash-c .flash-card {
     var rates = (window.APP && APP.getRates) ? APP.getRates() : { SAR: 135, USD: 505 };
     var out = '';
     flashItems.forEach(function(p){
+      var isFallback = !(p && p.id && realIds[p.id]);
       var _cur = (window.APP && APP.productCurrency) ? APP.productCurrency(p) : 'YER';
       var _flashRaw = isFallback ? 0 : (Number(p.flashPrice) || 0);
       var py;
