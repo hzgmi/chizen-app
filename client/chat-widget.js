@@ -415,7 +415,8 @@ async function sendMessage() {
       try { localStorage.setItem('chizen_welcome_coupon', code); } catch(e) {}
 
       try {
-        const uid = firebase.auth()?.currentUser?.uid;
+        const cu = firebase.auth()?.currentUser;
+        const uid = cu && !cu.isAnonymous ? cu.uid : null;
         if (uid) {
           await firebase.firestore().collection('users').doc(uid).set({
             welcomeCoupon: code,

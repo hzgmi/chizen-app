@@ -163,7 +163,7 @@
     }
     
     // 4. Save to Firestore
-    if (!window.FB || !FB.currentUser || !FB.db) throw new Error('سجل دخول أولاً');
+    if (!window.FB || !FB.currentUser || FB.currentUser.isAnonymous || !FB.db) throw new Error('سجل دخول أولاً');
     await FB.db.collection('users').doc(FB.currentUser.uid).set({
       webPushSubscription: sub.toJSON(),
       webPushUpdatedAt: firebase.firestore.FieldValue.serverTimestamp(),

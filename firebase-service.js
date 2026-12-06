@@ -137,6 +137,8 @@ window.FB = {
   syncUserProfile: async function(user) {
     user = user || this._authUser();
     if (!this.db || !user || !user.uid) return null;
+    // لا ننشئ/نحدّث ملف عميل لزائر مجهول
+    if (user.isAnonymous) return null;
     var ref = this.db.collection('users').doc(user.uid);
     var existing = {};
     try { var snap = await ref.get(); if (snap.exists) existing = snap.data() || {}; } catch(e) {}
@@ -166,6 +168,8 @@ window.FB = {
   saveUserProfile: async function(data) {
     var user = this._authUser();
     if (!this.db || !user) return false;
+    // لا ننشئ/نحدّث ملف عميل لزائر مجهول
+    if (user.isAnonymous) return false;
     var payload = Object.assign({}, data || {});
     if (!String(payload.name || '').trim()) delete payload.name;
     payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
@@ -367,6 +371,7 @@ window.FB = {
 
   updateUserPoints: async function(points) {
     if (!this.db || !this.currentUser) return;
+    if (this.currentUser.isAnonymous) return;
     await this.db.collection('users').doc(this.currentUser.uid).set({ loyaltyPoints: points, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
   }
 };

@@ -814,6 +814,7 @@ var AUTH = {
       if (!window.FB) return null;
       var u = user || (FB.auth && FB.auth.currentUser) || FB.currentUser;
       if (!u) return null;
+      if (u.isAnonymous) return null;
       if (FB.syncUserProfile) return await withTimeout(FB.syncUserProfile(u), 10000, null);
       var existing = await withTimeout(FB.getUserProfile(), 5000, null);
       if (!existing) {

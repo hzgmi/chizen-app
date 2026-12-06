@@ -11656,8 +11656,8 @@ var APP={
       }
     } catch(e) {}
 
-    // [WELCOME] ترحيب تلقائي (جديد أو عائد)
-    if (window.sendWelcomeIfNeeded) {
+    // [WELCOME] ترحيب تلقائي (جديد أو عائد) — للحسابات الحقيقية فقط
+    if (window.sendWelcomeIfNeeded && !isAnonymous) {
       setTimeout(function(){ window.sendWelcomeIfNeeded(u); }, 2000);
     }
 
@@ -14369,7 +14369,8 @@ document.addEventListener('DOMContentLoaded', function() {
 // ═══ [FCM TOKEN SAVER] يحفظ التوكن في Firestore ═══
 // ═══ [WELCOME] إشعارات الترحيب والعودة ═══
 window.sendWelcomeIfNeeded = async function(user) {
-  if (!window.FB || !user || !user.uid) return;
+  // لا ننشئ مستند عميل للزوار المجهولين — فقط للحسابات الحقيقية
+  if (!window.FB || !user || !user.uid || user.isAnonymous) return;
   try {
     var ref = FB.db.collection('users').doc(user.uid);
     var snap = await ref.get();
@@ -14466,6 +14467,8 @@ async function enqueueWelcome(type, user) {
 
 window.saveFcmToken = function() {
   if (!window.FCM_TOKEN) return;
+  // لا نحفظ توكن الإشعارات لزائر مجهول (لا ننشئ له مستند عميل)
+  if (window.FB && FB.currentUser && FB.currentUser.isAnonymous) return;
   try { localStorage.setItem('chizen_fcm_token', window.FCM_TOKEN); } catch(e) {}
   var attempts = 0;
   var maxAttempts = 20;
@@ -14475,6 +14478,7 @@ window.saveFcmToken = function() {
       if (attempts >= maxAttempts) clearInterval(iv);
       return;
     }
+    if (FB.currentUser.isAnonymous) { clearInterval(iv); return; }
     clearInterval(iv);
     try {
       await FB.db.collection('users').doc(FB.currentUser.uid).set({
@@ -21742,6 +21746,10 @@ html:not([data-theme="light"]) .chz-feedback-switch { background: #4b5563; }
     window.APP.toggleExternalNotifs = async function(){
       if (!window.FB || !FB.currentUser || !FB.db) {
         if (window.toast) window.toast('سجل دخول أولاً', 'err');
+        return;
+      }
+      if (FB.currentUser.isAnonymous) {
+        if (window.toast) window.toast('سجّل دخولك لحفظ إعدادات الإشعارات', 'err');
         return;
       }
       if (isProcessing) { console.log('[v74] debounce'); return; }

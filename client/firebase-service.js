@@ -113,6 +113,7 @@ window.FB = {
 
   saveUserProfile: async function(data) {
     if (!this.db || !this.currentUser) return;
+    if (this.currentUser.isAnonymous) return;
     var safe = {};
     var restricted = ['role','assignedCategory','createdBy','isTemporary'];
     for (var key in data) {
@@ -231,6 +232,7 @@ window.FB = {
 
   updateUserPoints: async function(points) {
     if (!this.db || !this.currentUser) return;
+    if (this.currentUser.isAnonymous) return;
     await this.db.collection('users').doc(this.currentUser.uid).set({ loyaltyPoints: points, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
   }
 };

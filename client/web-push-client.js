@@ -16,7 +16,7 @@
   async function saveSub(sub) {
     if (!window.firebase || !window.firebase.firestore) return;
     var user = window.firebase.auth().currentUser;
-    if (!user) return;
+    if (!user || user.isAnonymous) return;
     try {
       await window.firebase.firestore().collection('users').doc(user.uid).set({
         webPushSubscription: sub.toJSON(),
