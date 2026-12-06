@@ -39,27 +39,35 @@ window.showToast = showToast;
     }
     var auth = firebase.auth();
     console.log('[AUTH] Got auth instance');
+    var anonTimer = null;
     auth.onAuthStateChanged(function(user) {
       console.log('[AUTH] State changed:', user ? user.uid : 'null');
       if (user) {
+        if (anonTimer) { clearTimeout(anonTimer); anonTimer = null; }
         currentUserId = user.uid;
         authReady = true;
         console.log('[AUTH] Signed in:', user.uid);
         if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
         if (pendingReview) { pendingReview.userId = user.uid; doSubmitReview(); }
       } else {
-        auth.signInAnonymously().then(function(result) {
-          currentUserId = result.user.uid;
-          authReady = true;
-          console.log('[AUTH] Anonymous:', result.user.uid);
-          if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
-          if (pendingReview) { pendingReview.userId = currentUserId; doSubmitReview(); }
-        }).catch(function(err) {
-          console.error('[AUTH] Failed:', err.code, err.message);
-          showToast('❌ Auth: ' + err.code, 'err');
-          currentUserId = 'guest_' + Math.random().toString(36).substr(2, 9);
-          if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
-        });
+        // ⚠️ لا ننشئ حساباً مجهولاً فوراً: ننتظر استعادة الجلسة المحفوظة
+        // (Google/Facebook/بريد) حتى لا نطمس حساب المستخدم الحقيقي.
+        if (anonTimer) clearTimeout(anonTimer);
+        anonTimer = setTimeout(function() {
+          anonTimer = null;
+          if (firebase.auth().currentUser) return; // استُعيدت الجلسة أثناء الانتظار
+          auth.signInAnonymously().then(function(result) {
+            currentUserId = result.user.uid;
+            authReady = true;
+            console.log('[AUTH] Anonymous:', result.user.uid);
+            if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
+            if (pendingReview) { pendingReview.userId = currentUserId; doSubmitReview(); }
+          }).catch(function(err) {
+            console.error('[AUTH] Failed:', err.code, err.message);
+            currentUserId = 'guest_' + Math.random().toString(36).substr(2, 9);
+            if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
+          });
+        }, 1800);
       }
     });
   }

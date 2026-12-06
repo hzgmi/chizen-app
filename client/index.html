@@ -1030,8 +1030,21 @@ var AUTH = {
     /* تم إزالة فحص _fbReady — Firebase جاهز دائماً */
     this._setBusy(true); this.setLoading('btn-google', true);
     try {
+      try { FB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e) {}
       var provider = new firebase.auth.GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' });
-      var result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null); if (!result) throw new Error('timeout');
+      var result;
+      try {
+        result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null);
+        if (!result) throw new Error('timeout');
+      } catch (popupErr) {
+        var pc = popupErr && popupErr.code;
+        if (pc === 'auth/popup-blocked' || pc === 'auth/operation-not-supported-in-this-environment' || pc === 'auth/web-storage-unsupported') {
+          this.showOverlay('جاري فتح Google...');
+          await FB.auth.signInWithRedirect(provider);
+          return;
+        }
+        throw popupErr;
+      }
       if (result.user) {
         var existing = await withTimeout(FB.getUserProfile(), 5000, null);
         if (!existing) { await withTimeout(FB.saveUserProfile({ name: result.user.displayName || 'مستخدم', email: result.user.email, phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null); }
@@ -1058,10 +1071,21 @@ var AUTH = {
     /* تم إزالة فحص _fbReady — Firebase جاهز دائماً */
     this._setBusy(true); this.setLoading('btn-facebook', true);
     try {
+      try { FB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e) {}
       var provider = new firebase.auth.FacebookAuthProvider(); provider.setCustomParameters({ display: 'popup' });
-      var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      if (isMobile) { this.showOverlay('جاري التحويل إلى Facebook...'); await FB.auth.signInWithRedirect(provider); return; }
-      var result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null); if (!result) throw new Error('timeout');
+      var result;
+      try {
+        result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null);
+        if (!result) throw new Error('timeout');
+      } catch (popupErr) {
+        var pc = popupErr && popupErr.code;
+        if (pc === 'auth/popup-blocked' || pc === 'auth/operation-not-supported-in-this-environment' || pc === 'auth/web-storage-unsupported') {
+          this.showOverlay('جاري فتح Facebook...');
+          await FB.auth.signInWithRedirect(provider);
+          return;
+        }
+        throw popupErr;
+      }
       if (result.user) {
         var existing = await withTimeout(FB.getUserProfile(), 5000, null);
         if (!existing) { await withTimeout(FB.saveUserProfile({ name: result.user.displayName || 'مستخدم', email: result.user.email || '', phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null); }

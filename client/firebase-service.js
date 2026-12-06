@@ -88,7 +88,9 @@ window.FB = {
   },
   loginGoogle: async function() {
     if (!this.auth) throw { code: 'auth/not-ready', message: 'Firebase غير جاهز' };
+    try { this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e) {}
     var provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
     return await this.auth.signInWithPopup(provider);
   },
   handleGoogleRedirect: async function() {

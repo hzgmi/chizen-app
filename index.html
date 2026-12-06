@@ -1030,10 +1030,27 @@ var AUTH = {
     /* تم إزالة فحص _fbReady — Firebase جاهز دائماً */
     this._setBusy(true); this.setLoading('btn-google', true);
     try {
-      var provider = new firebase.auth.GoogleAuthProvider(); provider.setCustomParameters({ prompt: 'select_account' });
-      var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      if (isMobile) { this.showOverlay('جاري التحويل إلى Google...'); await FB.auth.signInWithRedirect(provider); return; }
-      var result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null); if (!result) throw new Error('timeout');
+      // تثبيت الجلسة محلياً حتى يتذكر التطبيق الحساب عند العودة
+      // (بدون await حتى تبقى النافذة المنبثقة داخل نقرة المستخدم)
+      try { FB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e) {}
+      var provider = new firebase.auth.GoogleAuthProvider();
+      // إظهار قائمة اختيار الحساب دائماً (مثل أي تطبيق)
+      provider.setCustomParameters({ prompt: 'select_account' });
+      // نافذة منبثقة دائماً — لا نغادر صفحة تسجيل الدخول
+      var result;
+      try {
+        result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null);
+        if (!result) throw new Error('timeout');
+      } catch (popupErr) {
+        var pc = popupErr && popupErr.code;
+        // فقط إذا منع المتصفح النافذة أو لا يدعمها نستخدم التحويل كخطة بديلة
+        if (pc === 'auth/popup-blocked' || pc === 'auth/operation-not-supported-in-this-environment' || pc === 'auth/web-storage-unsupported') {
+          this.showOverlay('جاري فتح Google...');
+          await FB.auth.signInWithRedirect(provider);
+          return;
+        }
+        throw popupErr;
+      }
       if (result.user) {
         await this.ensureProfile(result.user);
         this.redirect();
@@ -1044,6 +1061,7 @@ var AUTH = {
       if (e.message === 'timeout') { this.showErr('login-err', 'انتهت المهلة'); return; }
       var msg = 'فشل الدخول بـ Google';
       if (c === 'auth/unauthorized-domain') msg = 'النطاق غير مصرح';
+      else if (c === 'auth/account-exists-with-different-credential') msg = 'هذا البريد مسجل بطريقة أخرى';
       else if (c === 'auth/network-request-failed') msg = 'تحقق من الإنترنت';
       this.showErr('login-err', msg);
     }
@@ -1053,10 +1071,21 @@ var AUTH = {
     /* تم إزالة فحص _fbReady — Firebase جاهز دائماً */
     this._setBusy(true); this.setLoading('btn-facebook', true);
     try {
+      try { FB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch(e) {}
       var provider = new firebase.auth.FacebookAuthProvider(); provider.setCustomParameters({ display: 'popup' });
-      var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      if (isMobile) { this.showOverlay('جاري التحويل إلى Facebook...'); await FB.auth.signInWithRedirect(provider); return; }
-      var result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null); if (!result) throw new Error('timeout');
+      var result;
+      try {
+        result = await withTimeout(FB.auth.signInWithPopup(provider), 60000, null);
+        if (!result) throw new Error('timeout');
+      } catch (popupErr) {
+        var pc = popupErr && popupErr.code;
+        if (pc === 'auth/popup-blocked' || pc === 'auth/operation-not-supported-in-this-environment' || pc === 'auth/web-storage-unsupported') {
+          this.showOverlay('جاري فتح Facebook...');
+          await FB.auth.signInWithRedirect(provider);
+          return;
+        }
+        throw popupErr;
+      }
       if (result.user) {
         await this.ensureProfile(result.user);
         this.redirect();
