@@ -758,7 +758,7 @@ html[data-theme="dark"] body .auth-panel .btn-social:active:not(:disabled) {
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="firebase-service.js"></script>
+<script src="firebase-service.js?v=2"></script>
 <script>
 var COUNTRIES = [{ code:'+967', flag:'🇾🇪', name:'اليمن', len:9 },{ code:'+966', flag:'🇸🇦', name:'السعودية', len:9 },{ code:'+971', flag:'🇦🇪', name:'الإمارات', len:9 },{ code:'+965', flag:'🇰🇼', name:'الكويت', len:8 },{ code:'+974', flag:'🇶🇦', name:'قطر', len:8 },{ code:'+973', flag:'🇧🇭', name:'البحرين', len:8 },{ code:'+968', flag:'🇴🇲', name:'عُمان', len:8 },{ code:'+962', flag:'🇯🇴', name:'الأردن', len:9 },{ code:'+20',  flag:'🇪🇬', name:'مصر', len:10 },{ code:'+964', flag:'🇮🇶', name:'العراق', len:10 },{ code:'+963', flag:'🇸🇾', name:'سوريا', len:9 },{ code:'+961', flag:'🇱🇧', name:'لبنان', len:8 },{ code:'+970', flag:'🇵🇸', name:'فلسطين', len:9 },{ code:'+212', flag:'🇲🇦', name:'المغرب', len:9 },{ code:'+213', flag:'🇩🇿', name:'الجزائر', len:9 },{ code:'+216', flag:'🇹🇳', name:'تونس', len:8 }];
 function withTimeout(promise, ms, fallback) { return Promise.race([ promise, new Promise(function(resolve){ setTimeout(function(){ resolve(fallback !== undefined ? fallback : null); }, ms); }) ]); }
