@@ -40,6 +40,7 @@
   var WHATSAPP_NUMBER = '967771234567';
   var HISTORY_KEY = 'chizen_ai_v2_history';
   var LANG_KEY = 'chizen_ai_v2_lang';
+  var activeHistoryKey = null;
 
   // ═══ State ═══
   var state = {
@@ -154,10 +155,21 @@
     });
   }
 
-  // ═══ History persistence ═══
-  function loadHistory() {
+  // ═══ History persistence (معزولة لكل حساب) ═══
+  // كل حساب مسجّل له مفتاح خاص: chizen_ai_v2_history:<uid>
+  // والزوار (بدون حساب) لهم المفتاح العام القديم.
+  function historyKey() {
     try {
-      var raw = localStorage.getItem(HISTORY_KEY);
+      var u = (window.firebase && firebase.auth) ? firebase.auth().currentUser : null;
+      if (u && u.uid) return HISTORY_KEY + ':' + u.uid;
+    } catch (e) {}
+    return HISTORY_KEY;
+  }
+
+  function loadHistory() {
+    activeHistoryKey = historyKey();
+    try {
+      var raw = localStorage.getItem(activeHistoryKey);
       state.history = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(state.history)) state.history = [];
     } catch (e) { state.history = []; }
@@ -165,9 +177,19 @@
 
   function saveHistory() {
     try {
+      var key = activeHistoryKey || historyKey();
       var keep = state.history.slice(-40);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(keep));
+      localStorage.setItem(key, JSON.stringify(keep));
     } catch (e) {}
+  }
+
+  // يعيد تحميل المحادثة إذا تغيّر الحساب (دخول/خروج/تبديل حساب)
+  function syncScope() {
+    var key = historyKey();
+    if (key === activeHistoryKey) return false;
+    loadHistory();
+    console.log('[v2-ai] switched conversation to:', key, '· messages:', state.history.length);
+    return true;
   }
 
   // ═══ Build UI ═══
@@ -1040,6 +1062,7 @@
 
   // ═══ Open / Close ═══
   function open() {
+    syncScope();
     buildOverlay();
     renderInitial();
     state.overlay.classList.add('open');
@@ -1093,6 +1116,14 @@
   function init() {
     try { var saved = localStorage.getItem(LANG_KEY); if (saved === 'ar' || saved === 'en') state.lang = saved; } catch (e) {}
     loadHistory();
+    // تبديل المحادثة تلقائياً عند تغيّر الحساب على نفس الجهاز
+    try {
+      if (window.firebase && firebase.auth) {
+        firebase.auth().onAuthStateChanged(function () {
+          if (syncScope() && state.overlay) renderInitial();
+        });
+      }
+    } catch (e) {}
     loadRemoteAIConfig();
     buildFab();
     console.log('[v2-ai] ready · fast mode · lang:', state.lang, '· history:', state.history.length);
