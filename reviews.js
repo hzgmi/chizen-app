@@ -39,37 +39,40 @@ window.showToast = showToast;
     }
     var auth = firebase.auth();
     console.log('[AUTH] Got auth instance');
-    var anonTimer = null;
     auth.onAuthStateChanged(function(user) {
       console.log('[AUTH] State changed:', user ? user.uid : 'null');
       if (user) {
-        if (anonTimer) { clearTimeout(anonTimer); anonTimer = null; }
         currentUserId = user.uid;
         authReady = true;
         console.log('[AUTH] Signed in:', user.uid);
         if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
         if (pendingReview) { pendingReview.userId = user.uid; doSubmitReview(); }
       } else {
-        // ⚠️ لا ننشئ حساباً مجهولاً فوراً: ننتظر استعادة الجلسة المحفوظة
-        // (Google/Facebook/بريد) حتى لا نطمس حساب المستخدم الحقيقي.
-        if (anonTimer) clearTimeout(anonTimer);
-        anonTimer = setTimeout(function() {
-          anonTimer = null;
-          if (firebase.auth().currentUser) return; // استُعيدت الجلسة أثناء الانتظار
-          auth.signInAnonymously().then(function(result) {
-            currentUserId = result.user.uid;
-            authReady = true;
-            console.log('[AUTH] Anonymous:', result.user.uid);
-            if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
-            if (pendingReview) { pendingReview.userId = currentUserId; doSubmitReview(); }
-          }).catch(function(err) {
-            console.error('[AUTH] Failed:', err.code, err.message);
-            currentUserId = 'guest_' + Math.random().toString(36).substr(2, 9);
-            if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
-          });
-        }, 1800);
+        // لا ننشئ حساب زائر تلقائياً عند فتح الصفحة (كان يملأ قائمة الحسابات).
+        // يُنشأ فقط عند الحاجة الفعلية (إرسال تقييم) عبر ensureAnonAuth.
+        currentUserId = null;
+        authReady = true;
+        if ((window.currentProduct || (window.APP && window.APP.currentProd))) loadReviews();
       }
     });
+  }
+
+  // إنشاء جلسة زائر عند الحاجة فقط (عند إرسال تقييم) — وليس عند كل زيارة
+  var anonAuthPromise = null;
+  function ensureAnonAuth() {
+    if (firebase.auth().currentUser) return Promise.resolve(firebase.auth().currentUser);
+    if (anonAuthPromise) return anonAuthPromise;
+    anonAuthPromise = firebase.auth().signInAnonymously().then(function(result) {
+      anonAuthPromise = null;
+      return result.user;
+    }).catch(function(err) {
+      anonAuthPromise = null;
+      console.error('[AUTH] Anonymous failed:', err.code, err.message);
+      pendingReview = null;
+      showToast('❌ تعذّر إرسال التقييم، حاول لاحقاً', 'err');
+      throw err;
+    });
+    return anonAuthPromise;
   }
 
   // تفعيل النجوم (مع انتظار ظهورها)
@@ -179,7 +182,15 @@ window.showToast = showToast;
       dislikes: 0
     };
     
-    // إرسال التقييم
+    // إرسال التقييم — ننشئ جلسة زائر فقط عند الحاجة
+    var authUser = firebase.auth().currentUser;
+    if (!authUser) {
+      pendingReview = reviewData;
+      showToast('⏳ جارٍ تجهيز التقييم...', 'info');
+      ensureAnonAuth().catch(function(){});
+      return;
+    }
+    reviewData.userId = authUser.uid;
     db.collection('reviews').add(reviewData).then(function() {
       window.showToast('✅ شكراً لك! تم إرسال تقييمك', 'suc');
       var form = document.getElementById('reviewFormContainer');
@@ -205,11 +216,7 @@ window.showToast = showToast;
     list.innerHTML = '<div style="text-align:center;padding:20px;color:#64748b;font-size:12px;">⏳ جاري تحميل التقييمات...</div>';
     // ★
 
-    // إذا لم يكن currentUserId جاهزاً، انتظر قليلاً
-    if (!currentUserId) {
-      setTimeout(window.loadReviews, 300);
-      return;
-    }
+    // القراءة عامة — لا تحتاج تسجيل دخول (currentUserId فقط لتمييز تقييمك)
 
     db.collection('reviews')
       .where('productId', '==', targetProductId) // ★ Strict: use cached target id, not live currentProduct
