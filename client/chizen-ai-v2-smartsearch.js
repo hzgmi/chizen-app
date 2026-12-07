@@ -153,6 +153,7 @@
         var available = p.available !== false && p.soldOut !== true;
         lines.push(
           (i + 1) + '. ' + (p.name || '—') +
+          ' | ID: ' + (p.id != null ? p.id : '—') +
           ' | ماركة: ' + (p.brand || '—') +
           ' | سعر: ' + (Number(p.price) || 0).toFixed(0) + ' YER' +
           ' | قسم: ' + (p.category || '—') +
