@@ -1047,8 +1047,10 @@
     var q = normAr(raw);
     var S = window.CHIZEN_SETTINGS || {};
     var products = allProducts();
-    var catKey = detectCategory(q);
-    var range = parsePriceRange(q);
+    // للأسئلة القصيرة/المتابعة نستخدم سياق السؤال السابق حتى لا يضيع القسم
+    var qContext = normAr(searchQuery || raw);
+    var catKey = detectCategory(qContext);
+    var range = parsePriceRange(qContext);
 
     // تحية / شكر / وداع
     if (/^(مرحبا|اهلا|هلا|السلام عليكم|صباح الخير|مساء الخير|hi|hello|hey|salam)/.test(q)) {
