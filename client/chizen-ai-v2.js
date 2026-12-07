@@ -863,6 +863,39 @@
     return '';
   }
 
+  // آخر منتجات عُرضت للعميل — مرجع أسئلة المتابعة
+  function lastShownProducts() {
+    var ids = state.lastProductIds || [];
+    if (!ids.length) return [];
+    var all = allProducts();
+    return all.filter(function (p) { return ids.indexOf(p.id) !== -1; });
+  }
+
+  // هل الرسالة تشير إلى المنتجات المعروضة للتو (ضمير/متابعة)؟
+  function refersToLastProducts(text) {
+    if (!state.lastProductIds || !state.lastProductIds.length) return false;
+    var n = normAr(text || '');
+    if (!n) return false;
+    var hasRef = /(منها|منه|منهم|بكم|سعرها|سعره|سعرهم|صورتها|صورته|صورهم|صورها|ارخصها|ارخصه|ارخصهم|اغلاها|اغلاهم|نفسها|نفسه|مثلها|مثله|بديلها|بديله|الوانها|الوانه|مقاسها|مقاسه)/.test(n);
+    if (!hasRef) return false;
+    // أسئلة الخدمة/التحية ليست متابعة منتجات حتى لو احتوت "بكم"
+    if (/(شحن|توصيل|دفع|تحويل|تتبع|طلبي|طلباتي|ارجاع|استرجاع|ضمان|تواصل|واتساب|هاتف|كوبون|نقاط|ساعات العمل|كيف اشتري|كيف اطلب|مرحبا|اهلا|هلا|السلام|شكرا|من انت)/.test(n)) return false;
+    // ذكر قسم/منتج جديد صراحةً → طلب جديد وليس متابعة
+    if (detectCategory(n)) return false;
+    return true;
+  }
+
+  // بيانات المنتجات المعروضة للتو — تُمرَّر للنموذج حتى لا يخرج عن سياقها
+  function followUpContext() {
+    var list = lastShownProducts();
+    if (!list.length) return '';
+    return '[منتجات عُرضت للعميل للتو — سؤاله الحالي عنها حصراً]\n' +
+      list.map(function (p, i) {
+        return (i + 1) + ') ' + (p.name || '—') + ' — ' + productPriceLabel(p) + ' — ID: ' + p.id;
+      }).join('\n') +
+      '\nأجب ضمن هذه المنتجات فقط ولا تنتقل إلى منتجات أخرى، وأعد ذكر [[PRODUCT:ID]] لكل منتج تذكره.';
+  }
+
   // كلمات تدل على أن المستخدم يريد منتجاً/صورة منتج فعلاً
   var PRODUCT_INTENT_RE = /(عطر|عطور|بارفان|حذاء|احذيه|قميص|قمصان|تيشيرت|فستان|فساتين|ساعه|ساعات|جوال|جوالات|هاتف|هواتف|لابتوب|حاسوب|حقيبه|شنطه|ملابس|ازياء|موضه|مكياج|عنايه|جمال|اطفال|العاب|رياضه|منزل|اثاث|كنبه|سرير|منتج|منتجات|سعر|بكم|صوره|صور|اشتري|شراء|تسوق|عرض|عروض|خصم|هديه|ارخص|اغلي|افخم|perfume|fragrance|shoe|shirt|dress|watch|phone|laptop|bag|makeup)/i;
 
@@ -893,6 +926,15 @@
 
     var clean = stripProductMarkers(replyText);
     var saysNone = /لا توجد|لا يوجد|غير متوفر|لم أجد|لم نجد|عذراً|عذرا|حدث خطأ|تعذّر/i.test(clean);
+
+    // سؤال متابعة عن منتجات عُرضت للتو → البطاقات هي نفس المنتجات حصراً
+    if (refersToLastProducts(userText) || refersToLastProducts(lastUserMessage())) {
+      if (saysNone) return [];
+      var shown = lastShownProducts();
+      var shownIds = shown.map(function (p) { return p.id; });
+      var inScope = out.filter(function (p) { return shownIds.indexOf(p.id) !== -1; });
+      return (inScope.length ? inScope : shown).slice(0, 3);
+    }
 
     // أسماء منتجات مذكورة صراحةً في الرد
     if (!out.length && !saysNone) {
@@ -1123,17 +1165,24 @@
 
     // أسئلة المتابعة الضمنية (أرخصها/صوره/بكم...) تبقى داخل آخر منتجات عُرضت
     var isFollowUp = /(منها|منه|هذه|هذا|نفسه|نفسها|بديل|مثلها|مثله|بكم|سعرها|صور|صوره|الوان|مقاس|ارخصها|اغلاها|ارخصهم|اغلاهم)/.test(q);
+    var scopedToLast = false;
     if (isFollowUp && state.lastProductIds && state.lastProductIds.length) {
       var subset = products.filter(function (p) { return state.lastProductIds.indexOf(p.id) !== -1; });
       if (subset.length) {
         products = subset;
+        scopedToLast = true;
         if (catKey && subset[0].category !== catKey) catKey = null;
       }
     }
 
     // طلب صورة/شكل المنتجات التي نتحدث عنها → نعرض صور المنتجات الحقيقية
-    if (isFollowUp && /(صور|صوره|شكل|الوان|لون)/.test(q) && products.length) {
+    if (isFollowUp && !detectCategory(q) && /(صور|صوره|شكل|الوان|لون)/.test(q) && products.length) {
       return '📸 هذه صور المنتجات التي نتحدث عنها:\n' + products.slice(0, 4).map(productLine).join('\n');
+    }
+
+    // سؤال سعر عن المنتجات التي نتحدث عنها
+    if (scopedToLast && !detectCategory(q) && /(بكم|كم سعر|سعرها|سعره|السعر|price)/.test(q) && products.length) {
+      return '💵 أسعار المنتجات التي نتحدث عنها:\n' + products.map(productLine).join('\n');
     }
 
     // من أنت / تعريفي
@@ -1229,7 +1278,7 @@
       var cheap = priceExtreme(products, 'min', catKey);
       if (cheap) return cheap;
     }
-    if (/(اغلى|غالي|فاخر|premium|expensive)/.test(q)) {
+    if (/(اغلى|اغلي|غالي|فاخر|premium|expensive)/.test(q)) {
       var lux = priceExtreme(products, 'max', catKey);
       if (lux) return lux;
     }
@@ -1329,16 +1378,34 @@
     addBubble('user', text);
 
     var searchQuery = buildSearchQuery(text, prevUser);
-    var context = '';
+    var searchContext = '';
     if (typeof window.__chizenSmartSearch === 'function') {
-      try { context = window.__chizenSmartSearch(searchQuery) || ''; } catch (e) { console.warn('[CHIZEN AI] search:', e); }
+      try { searchContext = window.__chizenSmartSearch(searchQuery) || ''; } catch (e) { console.warn('[CHIZEN AI] search:', e); }
     }
 
-    var instant = localAnswer(text, context, searchQuery);
+    // أسئلة المتابعة (أرخصها/صورتها/بكم...) تبقى داخل آخر منتجات عُرضت
+    var followRef = refersToLastProducts(text);
+    var context = searchContext;
+    if (followRef) {
+      var fc = followUpContext();
+      if (fc) context = fc + (searchContext ? '\n' + searchContext : '');
+    }
+
+    var instant = localAnswer(text, searchContext, searchQuery);
 
     // بدون Gemini: الرد المحلي الفوري هو الأساس
     if (!geminiReady() && instant) {
       renderBotReply(null, personalizeReply(instant), searchQuery);
+      state.isTyping = false;
+      if (state.sendBtn) state.sendBtn.disabled = false;
+      scrollBottom();
+      return;
+    }
+
+    // متابعة عن منتجات معروضة: الرد المحلي المقيّد أدق من النموذج الحر
+    if (followRef && instant) {
+      renderBotReply(null, personalizeReply(instant), searchQuery);
+      setStatus(t().status);
       state.isTyping = false;
       if (state.sendBtn) state.sendBtn.disabled = false;
       scrollBottom();
