@@ -59,8 +59,7 @@
     isTyping: false,
     history: [],
     customerName: '',
-    lastProductIds: [],
-    welcomeNamed: false
+    lastProductIds: []
   };
 
   var TEXTS = {
@@ -154,7 +153,7 @@
       encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/' +
       path + '?key=' + encodeURIComponent(cfg.apiKey);
 
-    AI_CFG_PROMISE = fetchWithTimeout(url, { cache: 'no-store' }, 5000)
+    AI_CFG_PROMISE = fetchWithTimeout(url, { cache: 'no-store' }, 8000)
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (doc) {
         var f = (doc && doc.fields) || {};
@@ -173,9 +172,15 @@
             var b = document.querySelector('.v2-footer-badge');
             if (b) b.textContent = badge();
           } catch (e) {}
+        } else {
+          // لم نصل للمفتاح (شبكة/مستند) — اسمح بمحاولة جديدة في الرسالة التالية
+          AI_CFG_PROMISE = null;
         }
       })
-      .catch(function (e) { console.warn('[CHIZEN AI] key fetch:', e && e.message); });
+      .catch(function (e) {
+        console.warn('[CHIZEN AI] key fetch:', e && e.message);
+        AI_CFG_PROMISE = null;
+      });
 
     return AI_CFG_PROMISE;
   }
@@ -233,7 +238,6 @@
     loadHistory();
     state.customerName = '';
     state.lastProductIds = [];
-    state.welcomeNamed = false;
     console.log('[v2-ai] switched conversation to:', key, '· messages:', state.history.length);
     return true;
   }
@@ -247,7 +251,6 @@
       var el = state.overlay.querySelector('.v2-welcome-title');
       if (el) {
         el.textContent = state.lang === 'en' ? 'Hi ' + fn + ' 👋' : 'أهلاً ' + fn + ' 👋';
-        state.welcomeNamed = true;
       }
     }).catch(function () {});
   }
@@ -312,7 +315,6 @@
     if (!state.messages) return;
 
     if (state.history.length > 0) {
-      state.welcomeNamed = false;
       state.messages.innerHTML = '';
       var prevUser = '';
       state.history.forEach(function (msg) {
@@ -326,7 +328,6 @@
     var wTitle = state.customerName
       ? (state.lang === 'en' ? 'Hi ' + state.customerName + ' 👋' : 'أهلاً ' + state.customerName + ' 👋')
       : t().welcomeTitle;
-    state.welcomeNamed = !!state.customerName;
     var html = '';
     html += '<div class="v2-welcome">';
     html +=   '<div class="v2-welcome-avatar">🤖</div>';
@@ -814,6 +815,24 @@
     return '';
   }
 
+  // كلمات تدل على أن المستخدم يريد منتجاً/صورة منتج فعلاً
+  var PRODUCT_INTENT_RE = /(عطر|عطور|بارفان|حذاء|احذيه|قميص|قمصان|تيشيرت|فستان|فساتين|ساعه|ساعات|جوال|جوالات|هاتف|هواتف|لابتوب|حاسوب|حقيبه|شنطه|ملابس|ازياء|موضه|مكياج|عنايه|جمال|اطفال|العاب|رياضه|منزل|اثاث|كنبه|سرير|منتج|منتجات|سعر|بكم|صوره|صور|اشتري|شراء|تسوق|عرض|عروض|خصم|هديه|ارخص|اغلي|افخم|perfume|fragrance|shoe|shirt|dress|watch|phone|laptop|bag|makeup)/i;
+
+  function hasProductIntent(text) {
+    var q = normAr(text || '');
+    if (!q) return false;
+    if (PRODUCT_INTENT_RE.test(q)) return true;
+    for (var key in CATS) {
+      if (!CATS.hasOwnProperty(key)) continue;
+      var words = CATS[key].words || [];
+      for (var i = 0; i < words.length; i++) {
+        var w = normAr(words[i]);
+        if (w && q.indexOf(w) !== -1) return true;
+      }
+    }
+    return false;
+  }
+
   function productsForReply(replyText, userText) {
     var out = [], seen = {};
     function add(p) {
@@ -827,21 +846,23 @@
     var clean = stripProductMarkers(replyText);
     var saysNone = /لا توجد|لا يوجد|غير متوفر|لم أجد|لم نجد|عذراً|عذرا|حدث خطأ|تعذّر/i.test(clean);
 
-    if (!out.length && !saysNone) {
-      var q = String(userText || lastUserMessage() || '');
-      if (q && typeof window.__chizenSmartSearchProducts === 'function') {
-        try {
-          (window.__chizenSmartSearchProducts(q, 3) || []).forEach(function (x) { add(x && x.p); });
-        } catch (e) {}
-      }
-    }
-
+    // أسماء منتجات مذكورة صراحةً في الرد
     if (!out.length && !saysNone) {
       var low = clean.toLowerCase();
       var all = allProducts();
       for (var i = 0; i < all.length && out.length < 3; i++) {
         var nm = String(all[i].name || '').trim();
         if (nm.length >= 4 && low.indexOf(nm.toLowerCase()) !== -1) add(all[i]);
+      }
+    }
+
+    // بحث احتياطي فقط عند وجود نية منتج واضحة (يمنع بطاقات عشوائية في التحية والشحن)
+    if (!out.length && !saysNone) {
+      var q = String(userText || lastUserMessage() || '');
+      if (q && hasProductIntent(q) && typeof window.__chizenSmartSearchProducts === 'function') {
+        try {
+          (window.__chizenSmartSearchProducts(q, 3) || []).forEach(function (x) { add(x && x.p); });
+        } catch (e) {}
       }
     }
 
@@ -1067,9 +1088,20 @@
       return '📸 هذه صور المنتجات التي نتحدث عنها:\n' + products.slice(0, 4).map(productLine).join('\n');
     }
 
+    // من أنت / تعريفي
+    if (/(من انت|من تكون|عرفني بنفسك|عرفنا بنفسك|who are you|what are you)/.test(q)) {
+      var who = state.customerName
+        ? 'أنا شيزن AI 🤖 مساعدك الذكي في CHIZEN، وأسعد بخدمتك يا ' + state.customerName + '.'
+        : 'أنا شيزن AI 🤖 مساعدك الذكي في CHIZEN.';
+      return who + '\nأبحث لك عن المنتجات، أشرح الأسعار والشحن، وأعرض لك صور المنتجات الحقيقية داخل المحادثة.';
+    }
+
     // تحية / شكر / وداع
     if (/^(مرحبا|اهلا|هلا|السلام عليكم|صباح الخير|مساء الخير|hi|hello|hey|salam)/.test(q)) {
-      return 'أهلاً بك في CHIZEN 👋\nأقدر أساعدك في:\n• البحث عن منتج أو قسم\n• الأسعار والعروض\n• الشحن والدفع\n• تتبع الطلبات\nاسألني مباشرة!';
+      var hello = state.customerName
+        ? (state.lang === 'en' ? 'Hi ' + state.customerName + ' 👋' : 'أهلاً ' + state.customerName + ' 👋')
+        : 'أهلاً بك في CHIZEN 👋';
+      return hello + '\nأقدر أساعدك في:\n• البحث عن منتج أو قسم\n• الأسعار والعروض\n• الشحن والدفع\n• تتبع الطلبات\nاسألني مباشرة!';
     }
     if (/^(شكرا|مشكور|يعطيك العافيه|thanks|thank you)/.test(q)) {
       return 'على الرحب والسعة 🌟 أي خدمة أخرى تحتاجها من CHIZEN؟';
@@ -1306,7 +1338,7 @@
   function personalizeReply(reply) {
     var r = String(reply || '');
     var fn = state.customerName;
-    if (!fn || state.welcomeNamed) return r;
+    if (!fn) return r;
     var hasBot = state.history.some(function (m) { return m && m.role === 'bot'; });
     if (hasBot || r.indexOf(fn) !== -1) return r;
     return (state.lang === 'en' ? 'Hi ' + fn + ' 👋\n' : 'أهلاً ' + fn + ' 👋\n') + r;
