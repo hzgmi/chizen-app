@@ -1052,6 +1052,16 @@
     var catKey = detectCategory(qContext);
     var range = parsePriceRange(qContext);
 
+    // أسئلة المتابعة الضمنية (أرخصها/صوره/بكم...) تبقى داخل آخر منتجات عُرضت
+    var isFollowUp = /(منها|منه|هذه|هذا|نفسه|نفسها|بديل|مثلها|مثله|بكم|سعرها|صور|صوره|الوان|مقاس|ارخصها|اغلاها|ارخصهم|اغلاهم)/.test(q);
+    if (isFollowUp && state.lastProductIds && state.lastProductIds.length) {
+      var subset = products.filter(function (p) { return state.lastProductIds.indexOf(p.id) !== -1; });
+      if (subset.length) {
+        products = subset;
+        if (catKey && subset[0].category !== catKey) catKey = null;
+      }
+    }
+
     // تحية / شكر / وداع
     if (/^(مرحبا|اهلا|هلا|السلام عليكم|صباح الخير|مساء الخير|hi|hello|hey|salam)/.test(q)) {
       return 'أهلاً بك في CHIZEN 👋\nأقدر أساعدك في:\n• البحث عن منتج أو قسم\n• الأسعار والعروض\n• الشحن والدفع\n• تتبع الطلبات\nاسألني مباشرة!';
