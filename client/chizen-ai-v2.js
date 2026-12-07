@@ -141,44 +141,92 @@
   }
 
   // ═══ تحميل مفتاح Gemini وقت التشغيل من Firestore ═══
+  function applyRemoteConfig(data) {
+    if (!data) return;
+    var key = data.geminiKey || data.key || data.apiKey;
+    if (key) GEMINI_KEY = String(key).trim();
+
+    var model = data.geminiModel;
+    if (model) {
+      GEMINI_MODEL = String(model).trim();
+      GEMINI_MODELS = [GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash']
+        .filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+    }
+  }
+
+  function refreshBadge() {
+    if (!GEMINI_KEY) return;
+    try {
+      var b = document.querySelector('.v2-footer-badge');
+      if (b) b.textContent = badge();
+    } catch (e) {}
+  }
+
   function loadRemoteAIConfig() {
     if (GEMINI_PROXY_URL || GEMINI_KEY || !GEMINI_KEY_DOC) return Promise.resolve();
     if (AI_CFG_PROMISE) return AI_CFG_PROMISE;
 
     var cfg = window.FIREBASE_CONFIG || {};
-    if (!cfg.apiKey || !cfg.projectId) return Promise.resolve();
 
-    var path = GEMINI_KEY_DOC.split('/').map(encodeURIComponent).join('/');
-    var url = 'https://firestore.googleapis.com/v1/projects/' +
-      encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/' +
-      path + '?key=' + encodeURIComponent(cfg.apiKey);
+    // الأفضل: عبر Firebase SDK (نفس اتصال التطبيق الموثوق)
+    var sdkTry = Promise.resolve(null);
+    try {
+      if (window.firebase && firebase.firestore) {
+        var segs = GEMINI_KEY_DOC.split('/');
+        sdkTry = firebase.firestore()
+          .collection(segs[0])
+          .doc(segs.slice(1).join('/'))
+          .get()
+          .then(function (snap) { return snap && snap.exists ? snap.data() : null; })
+          .catch(function (e) {
+            console.warn('[CHIZEN AI] SDK key:', e && e.message);
+            return null;
+          });
+      }
+    } catch (e) {}
 
-    AI_CFG_PROMISE = fetchWithTimeout(url, { cache: 'no-store' }, 8000)
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (doc) {
-        var f = (doc && doc.fields) || {};
-        var key = f.geminiKey && f.geminiKey.stringValue;
-        if (key) GEMINI_KEY = String(key).trim();
+    // احتياطي: REST المباشر
+    function restTry() {
+      if (!cfg.apiKey || !cfg.projectId) return Promise.resolve(null);
+      var path = GEMINI_KEY_DOC.split('/').map(encodeURIComponent).join('/');
+      var url = 'https://firestore.googleapis.com/v1/projects/' +
+        encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/' +
+        path + '?key=' + encodeURIComponent(cfg.apiKey);
+      return fetchWithTimeout(url, { cache: 'no-store' }, 8000)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (doc) {
+          var f = (doc && doc.fields) || {};
+          return {
+            geminiKey: f.geminiKey && f.geminiKey.stringValue,
+            geminiModel: f.geminiModel && f.geminiModel.stringValue
+          };
+        });
+    }
 
-        var model = f.geminiModel && f.geminiModel.stringValue;
-        if (model) {
-          GEMINI_MODEL = String(model).trim();
-          GEMINI_MODELS = [GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash']
-            .filter(function (m, i, a) { return m && a.indexOf(m) === i; });
-        }
-
-        if (GEMINI_KEY) {
-          try {
-            var b = document.querySelector('.v2-footer-badge');
-            if (b) b.textContent = badge();
-          } catch (e) {}
+    AI_CFG_PROMISE = sdkTry
+      .then(function (data) {
+        applyRemoteConfig(data);
+        if (GEMINI_KEY) return true;
+        return restTry()
+          .then(function (rest) {
+            applyRemoteConfig(rest);
+            return !!GEMINI_KEY;
+          })
+          .catch(function (e) {
+            console.warn('[CHIZEN AI] key fetch:', e && e.message);
+            return false;
+          });
+      })
+      .then(function (ok) {
+        if (ok) {
+          refreshBadge();
         } else {
-          // لم نصل للمفتاح (شبكة/مستند) — اسمح بمحاولة جديدة في الرسالة التالية
+          // اسمح بمحاولة جديدة في الرسالة التالية
           AI_CFG_PROMISE = null;
         }
       })
       .catch(function (e) {
-        console.warn('[CHIZEN AI] key fetch:', e && e.message);
+        console.warn('[CHIZEN AI] key load:', e && e.message);
         AI_CFG_PROMISE = null;
       });
 
