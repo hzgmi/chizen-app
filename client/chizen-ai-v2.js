@@ -1329,8 +1329,17 @@
   function buildSearchQuery(text, prevUser) {
     var t = String(text || '').trim();
     if (!prevUser) return t;
-    var follow = /(ارخص|أرخص|اغلى|أغلى|منها|منه|هذه|هذا|نفسه|نفسها|بديل|مثلها|مثله|بكم|سعرها|صور|صورة|الوان|ألوان|مقاس)/i.test(t);
-    if (follow || t.length <= 12) return String(prevUser).trim() + ' ' + t;
+    var n = normAr(t);
+
+    // أسئلة مستقلة — لا تُدمج مع سؤال سابق حتى لا تظهر منتجات غير متعلقة
+    var standalone = /^(مرحبا|اهلا|هلا|السلام|صباح|مساء|شكرا|مشكور|مع السلامه|وداعا|باي|من انت|من تكون|عرفني|عرفنا|كيف اشتري|كيف اطلب|الشحن|التوصيل|الدفع|الارجاع|الضمان|تواصل|واتساب|ساعات العمل|كوبون|نقاط|اقسام|عروض|هديه|تتبع|طلبي|طلباتي|hi|hello|hey|thanks|bye|who are you)/i.test(n);
+    if (standalone) return t;
+
+    var follow = /(ارخص|اغلي|منها|منه|هذه|هذا|نفسه|نفسها|بديل|مثلها|مثله|بكم|وكم|سعرها|صور|صوره|الوان|مقاس|ارخصها|اغلاها|ارخصهم|اغلاهم)/i.test(n);
+    if (follow) return String(prevUser).trim() + ' ' + t;
+
+    // تكملة قصيرة جداً بعد سؤال منتجات
+    if (t.length <= 6 && hasProductIntent(prevUser)) return String(prevUser).trim() + ' ' + t;
     return t;
   }
 
