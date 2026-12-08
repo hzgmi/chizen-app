@@ -267,9 +267,83 @@ async function deliverFcm(item, uid, token, important, attempts) {
   }
 }
 
+// رسائل موجّهة لدور (مثل مدير الحجوزات) بدل مستخدم محدد
+function roleTargetOf(item) {
+  const data = (item && item.data) || {};
+  return String(item.targetRole || data.role || data.targetRole || '').trim();
+}
+
+async function findRoleRecipients(role, category) {
+  const found = new Map();
+  for (const col of ['users', 'admins']) {
+    try {
+      const snap = await db.collection(col).where('role', '==', role).limit(50).get();
+      snap.forEach(function (doc) {
+        const u = doc.data() || {};
+        if (category) {
+          const cat = String(u.category || u.cat || '');
+          if (cat && cat !== category) return;
+        }
+        found.set(doc.id, true);
+      });
+    } catch (e) { /* تجاهل */ }
+  }
+  return Array.from(found.keys());
+}
+
+async function fanOutByRole(item) {
+  if (DRY_RUN) {
+    console.log('[dry-run] would fan out role item', item.id, '->', roleTargetOf(item));
+    return { status: 'dry_run' };
+  }
+  const role = roleTargetOf(item);
+  const category = item.data && item.data.category;
+  const ids = await findRoleRecipients(role, category);
+  const batch = db.batch();
+  let queued = 0;
+
+  for (const uid of ids) {
+    const snap = await db.collection('users').doc(uid).get();
+    if (!snap.exists) continue;
+    const u = snap.data() || {};
+    if (!subscriptionOf(u) && !fcmTokenOf(u)) continue;
+    const ref = db.collection('push_queue').doc(item.id + '_' + uid);
+    batch.set(ref, {
+      userId: uid,
+      title: item.title || 'CHIZEN',
+      body: item.body || item.text || '',
+      type: item.type || 'info',
+      event: item.event || (item.data && item.data.event) || 'role_broadcast',
+      icon: item.icon || null,
+      deepLink: item.deepLink || (item.data && (item.data.deepLink || item.data.url)) || null,
+      important: item.important === true,
+      audience: item.audience || 'staff',
+      data: item.data || {},
+      status: 'pending',
+      fanoutFrom: item.id,
+      createdAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    queued++;
+  }
+
+  if (!queued) {
+    await mark(item.ref, { status: 'no_subscription', lastError: 'no subscribed recipients for role ' + role });
+    return { status: 'no_subscription' };
+  }
+
+  batch.update(item.ref, {
+    status: 'fanout',
+    fanoutCount: queued,
+    processedAt: FieldValue.serverTimestamp()
+  });
+  await batch.commit();
+  return { status: 'fanout' };
+}
+
 async function processQueueItem(item) {
   const uid = item.userId || item.uid || (item.data && item.data.userId);
   if (!uid) {
+    if (roleTargetOf(item)) return await fanOutByRole(item);
     await mark(item.ref, { status: 'invalid', lastError: 'missing userId' });
     return { status: 'invalid' };
   }
@@ -635,7 +709,7 @@ async function runReminders() {
 async function cleanupOldQueue() {
   if (DRY_RUN) return 0;
   const cutoff = Date.now() - RETENTION_DAYS * 86400000;
-  const statuses = ['sent', 'expired', 'expired_stale', 'failed', 'disabled', 'no_subscription', 'no_user', 'invalid', 'skipped_duplicate'];
+  const statuses = ['sent', 'expired', 'expired_stale', 'failed', 'disabled', 'no_subscription', 'no_user', 'invalid', 'skipped_duplicate', 'fanout'];
   let deleted = 0;
 
   for (const status of statuses) {
