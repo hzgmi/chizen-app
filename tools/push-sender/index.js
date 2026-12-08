@@ -165,6 +165,16 @@ async function mark(ref, patch) {
   await ref.set(Object.assign({ processedAt: FieldValue.serverTimestamp() }, patch), { merge: true });
 }
 
+// إرسال متسلسل لكل مستخدم: يمنع إرسال عدة رسائل متزامنة لنفس الاشتراك
+// (بعض خدمات Push ترفض الطلبات المتزامنة لنفس الاشتراك بـ 403).
+const sendLocks = new Map();
+function withUserLock(key, fn) {
+  const prev = sendLocks.get(key) || Promise.resolve();
+  const run = prev.then(fn, fn);
+  sendLocks.set(key, run.then(function () {}, function () {}));
+  return run;
+}
+
 async function createInAppNotification(item, uid) {
   const data = item.data || {};
   const deepLink = item.deepLink || data.deepLink || data.url || null;
@@ -331,12 +341,13 @@ async function processQueueItem(item) {
 
       // VAPID key changed / subscription belongs to an older key:
       // keep the message pending until the client re-subscribes with the new key.
+      // 403 may also be a transient per-endpoint rejection, so retry sooner too.
       if (code === 401 || code === 403) {
         if (attempts >= 96) {
           await item.ref.set({
             status: 'failed',
             attempts: attempts,
-            lastError: 'HTTP ' + code + ': VAPID mismatch (no resubscribe)',
+            lastError: 'HTTP ' + code + ': ' + shortError(err),
             processedAt: FieldValue.serverTimestamp()
           }, { merge: true });
           return { status: 'failed' };
@@ -344,10 +355,10 @@ async function processQueueItem(item) {
         await item.ref.set({
           status: 'pending',
           attempts: attempts,
-          lastError: 'HTTP ' + code + ': waiting for client to resubscribe with new VAPID key',
-          nextAttemptAt: new Date(Date.now() + 15 * 60 * 1000)
+          lastError: 'HTTP ' + code + ': ' + shortError(err),
+          nextAttemptAt: new Date(Date.now() + (code === 401 ? 15 * 60 * 1000 : 2 * 60 * 1000))
         }, { merge: true });
-        return { status: 'wait_resubscribe' };
+        return { status: code === 401 ? 'wait_resubscribe' : 'retry_403' };
       }
 
       // Subscription is gone on this browser: clean it so we stop retrying it.
@@ -522,7 +533,7 @@ async function processQueue() {
       const item = batch[cursor++];
       let result;
       try {
-        result = await processQueueItem(item);
+        result = await withUserLock(itemUid(item) || item.id, function () { return processQueueItem(item); });
       } catch (e) {
         console.error('[queue] item failed:', item.id, shortError(e));
         result = { status: 'error' };
