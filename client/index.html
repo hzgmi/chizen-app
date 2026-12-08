@@ -29,6 +29,28 @@
   document.documentElement.classList.add(theme === 'light' ? 'chz-light' : 'chz-dark');
 })();
 </script>
+<script id="chz-native-statusbar">
+(function(){
+  function isNative(){ try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch(e){ return false; } }
+  if (!isNative()) return;
+  function sync(){
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var bg = dark ? '#0a0a15' : '#faf7ff';
+    var P = null;
+    try { P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; } catch(e){}
+    if (P) {
+      try { if (P.setStyle) P.setStyle({ style: dark ? 'LIGHT' : 'DARK' }); } catch(e){}
+      try { if (P.setBackgroundColor) P.setBackgroundColor({ color: bg }); } catch(e){}
+    }
+    try {
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', bg);
+    } catch(e){}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();
+  try { new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] }); } catch(e){}
+})();
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#02051b">

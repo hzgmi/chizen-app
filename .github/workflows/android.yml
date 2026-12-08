@@ -22,9 +22,7 @@ jobs:
           npm install @capacitor-firebase/authentication firebase @capacitor/app @capacitor/push-notifications
           
       - name: Prepare www
-        run: |
-          mkdir -p www
-          cp -r client/* www/
+        run: node tools/prepare-www.js
       - name: Verify Node.js version
         run: |
           node -v
