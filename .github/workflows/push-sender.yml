@@ -4,7 +4,7 @@ name: Push Notifications Sender
 # يعمل تلقائياً كل 5 دقائق، ويمكن تشغيله يدوياً من تبويب Actions.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '2/5 * * * *'
   # شبكة أمان: أي تحديث على الفرع الرئيسي يفرّغ قائمة الانتظار فوراً
   push:
     branches: [main]
