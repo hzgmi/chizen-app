@@ -129,6 +129,16 @@ function subscriptionOf(user) {
   return sub;
 }
 
+function fcmTokenOf(user) {
+  const token = user && user.fcmToken;
+  return typeof token === 'string' && token.trim().length > 20 ? token.trim() : null;
+}
+
+function deepLinkOf(item) {
+  const data = (item && item.data) || {};
+  return String(item.deepLink || data.deepLink || data.url || item.url || 'chizen.html');
+}
+
 function isPushDisabled(user) {
   return !!(user && user.notif_prefs && user.notif_prefs.externalDisabled === true);
 }
@@ -175,6 +185,78 @@ async function createInAppNotification(item, uid) {
 
 // ─── queue ──────────────────────────────────────────────────────────────────
 
+async function deliverFcm(item, uid, token, important, attempts) {
+  if (DRY_RUN) return 'dry_run';
+  try {
+    await admin.messaging().send({
+      token: token,
+      notification: {
+        title: item.title || 'CHIZEN',
+        body: item.body || item.text || ''
+      },
+      data: {
+        url: deepLinkOf(item),
+        type: String(item.type || 'info'),
+        event: String(item.event || 'scheduled_broadcast')
+      },
+      android: {
+        priority: important ? 'high' : 'normal',
+        ttl: Math.max(0, Number(item.ttl || 86400)) * 1000,
+        notification: { sound: 'default' }
+      }
+    });
+    await item.ref.set({
+      status: 'sent',
+      channel: 'fcm',
+      sentAt: FieldValue.serverTimestamp(),
+      attempts: attempts,
+      lastError: FieldValue.delete(),
+      nextAttemptAt: FieldValue.delete()
+    }, { merge: true });
+    return 'sent';
+  } catch (err) {
+    const codeRaw = String((err && err.code) || (err && err.errorInfo && err.errorInfo.code) || '');
+    const msg = shortError(err);
+
+    // التوكن لم يعد صالحاً (تطبيق أُعيد تثبيته أو حُذف)
+    if (/not-registered|invalid-argument|invalid-registration|unregistered|registration-token/i.test(codeRaw + ' ' + msg)) {
+      try {
+        await db.collection('users').doc(uid).update({
+          fcmToken: FieldValue.delete(),
+          fcmTokenUpdatedAt: FieldValue.delete()
+        });
+        userCache.delete(uid);
+      } catch (e) { /* ignore */ }
+      await item.ref.set({
+        status: 'expired',
+        attempts: attempts,
+        lastError: 'fcm token invalid',
+        processedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return 'expired';
+    }
+
+    if (attempts >= MAX_ATTEMPTS) {
+      await item.ref.set({
+        status: 'failed',
+        attempts: attempts,
+        lastError: 'FCM: ' + msg,
+        processedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return 'failed';
+    }
+
+    const delaySec = Math.min(3600, 60 * Math.pow(2, attempts));
+    await item.ref.set({
+      status: 'pending',
+      attempts: attempts,
+      lastError: 'FCM: ' + msg,
+      nextAttemptAt: new Date(Date.now() + delaySec * 1000)
+    }, { merge: true });
+    return 'retry';
+  }
+}
+
 async function processQueueItem(item) {
   const uid = item.userId || item.uid || (item.data && item.data.userId);
   if (!uid) {
@@ -209,105 +291,118 @@ async function processQueueItem(item) {
   }
 
   const subscription = subscriptionOf(user);
-  if (!subscription) {
-    await mark(item.ref, { status: 'no_subscription', lastError: 'no webPushSubscription on user' });
+  const fcmToken = fcmTokenOf(user);
+  if (!subscription && !fcmToken) {
+    await mark(item.ref, { status: 'no_subscription', lastError: 'no webPushSubscription / fcmToken on user' });
     return { status: 'no_subscription' };
   }
 
-  const payload = buildPayload(item);
   if (DRY_RUN) {
-    console.log('[dry-run] would push to', uid.slice(-6), '|', item.type || 'info', '|', item.title || '');
+    console.log('[dry-run] would push to', uid.slice(-6), '| web:', !!subscription, '| fcm:', !!fcmToken, '|', item.type || 'info', '|', item.title || '');
     return { status: 'dry_run' };
   }
 
   const attempts = Number(item.attempts || 0) + 1;
-  try {
-    await webpush.sendNotification(subscription, payload, {
-      TTL: Number(item.ttl || 86400),
-      urgency: important ? 'high' : 'normal'
-    });
-    await item.ref.set({
-      status: 'sent',
-      channel: 'push',
-      sentAt: FieldValue.serverTimestamp(),
-      attempts: attempts,
-      lastError: FieldValue.delete(),
-      nextAttemptAt: FieldValue.delete()
-    }, { merge: true });
-    return { status: 'sent' };
-  } catch (err) {
-    const code = Number(err && err.statusCode) || 0;
 
-    // VAPID key changed / subscription belongs to an older key:
-    // keep the message pending until the client re-subscribes with the new key.
-    if (code === 401 || code === 403) {
-      if (attempts >= 96) {
+  if (subscription) {
+    const payload = buildPayload(item);
+    try {
+      await webpush.sendNotification(subscription, payload, {
+        TTL: Number(item.ttl || 86400),
+        urgency: important ? 'high' : 'normal'
+      });
+      await item.ref.set({
+        status: 'sent',
+        channel: 'push',
+        sentAt: FieldValue.serverTimestamp(),
+        attempts: attempts,
+        lastError: FieldValue.delete(),
+        nextAttemptAt: FieldValue.delete()
+      }, { merge: true });
+      return { status: 'sent' };
+    } catch (err) {
+      const code = Number(err && err.statusCode) || 0;
+
+      // المفتاح تغيّر أو انتهى اشتراك المتصفح: نسلّم عبر FCM (تطبيق الأندرويد) إن أمكن
+      if (fcmToken) {
+        const viaFcm = await deliverFcm(item, uid, fcmToken, important, attempts);
+        if (viaFcm === 'sent') return { status: 'sent_fcm' };
+      }
+
+      // VAPID key changed / subscription belongs to an older key:
+      // keep the message pending until the client re-subscribes with the new key.
+      if (code === 401 || code === 403) {
+        if (attempts >= 96) {
+          await item.ref.set({
+            status: 'failed',
+            attempts: attempts,
+            lastError: 'HTTP ' + code + ': VAPID mismatch (no resubscribe)',
+            processedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+          return { status: 'failed' };
+        }
+        await item.ref.set({
+          status: 'pending',
+          attempts: attempts,
+          lastError: 'HTTP ' + code + ': waiting for client to resubscribe with new VAPID key',
+          nextAttemptAt: new Date(Date.now() + 15 * 60 * 1000)
+        }, { merge: true });
+        return { status: 'wait_resubscribe' };
+      }
+
+      // Subscription is gone on this browser: clean it so we stop retrying it.
+      if (code === 404 || code === 410) {
+        try {
+          await db.collection('users').doc(uid).update({
+            webPushSubscription: FieldValue.delete(),
+            webPushUpdatedAt: FieldValue.delete()
+          });
+          userCache.delete(uid);
+        } catch (e) { /* ignore */ }
+        await item.ref.set({
+          status: 'expired',
+          attempts: attempts,
+          lastError: 'push subscription expired',
+          processedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        return { status: 'expired' };
+      }
+
+      // Permanent client error (bad request, payload too large...)
+      if (code >= 400 && code < 500 && code !== 408 && code !== 429) {
         await item.ref.set({
           status: 'failed',
           attempts: attempts,
-          lastError: 'HTTP ' + code + ': VAPID mismatch (no resubscribe)',
+          lastError: 'HTTP ' + code + ': ' + shortError(err),
           processedAt: FieldValue.serverTimestamp()
         }, { merge: true });
         return { status: 'failed' };
       }
+
+      // Transient failure: retry with backoff.
+      if (attempts >= MAX_ATTEMPTS) {
+        await item.ref.set({
+          status: 'failed',
+          attempts: attempts,
+          lastError: shortError(err),
+          processedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        return { status: 'failed' };
+      }
+
+      const delaySec = Math.min(3600, 60 * Math.pow(2, attempts));
       await item.ref.set({
         status: 'pending',
         attempts: attempts,
-        lastError: 'HTTP ' + code + ': waiting for client to resubscribe with new VAPID key',
-        nextAttemptAt: new Date(Date.now() + 15 * 60 * 1000)
-      }, { merge: true });
-      return { status: 'wait_resubscribe' };
-    }
-
-    // Subscription is gone on this browser: clean it so we stop retrying it.
-    if (code === 404 || code === 410) {
-      try {
-        await db.collection('users').doc(uid).update({
-          webPushSubscription: FieldValue.delete(),
-          webPushUpdatedAt: FieldValue.delete()
-        });
-        userCache.delete(uid);
-      } catch (e) { /* ignore */ }
-      await item.ref.set({
-        status: 'expired',
-        attempts: attempts,
-        lastError: 'push subscription expired',
-        processedAt: FieldValue.serverTimestamp()
-      }, { merge: true });
-      return { status: 'expired' };
-    }
-
-    // Permanent client error (bad request, VAPID mismatch, payload too large...)
-    if (code >= 400 && code < 500 && code !== 408 && code !== 429) {
-      await item.ref.set({
-        status: 'failed',
-        attempts: attempts,
-        lastError: 'HTTP ' + code + ': ' + shortError(err),
-        processedAt: FieldValue.serverTimestamp()
-      }, { merge: true });
-      return { status: 'failed' };
-    }
-
-    // Transient failure: retry with backoff.
-    if (attempts >= MAX_ATTEMPTS) {
-      await item.ref.set({
-        status: 'failed',
-        attempts: attempts,
         lastError: shortError(err),
-        processedAt: FieldValue.serverTimestamp()
+        nextAttemptAt: new Date(Date.now() + delaySec * 1000)
       }, { merge: true });
-      return { status: 'failed' };
+      return { status: 'retry' };
     }
-
-    const delaySec = Math.min(3600, 60 * Math.pow(2, attempts));
-    await item.ref.set({
-      status: 'pending',
-      attempts: attempts,
-      lastError: shortError(err),
-      nextAttemptAt: new Date(Date.now() + delaySec * 1000)
-    }, { merge: true });
-    return { status: 'retry' };
   }
+
+  // لا يوجد اشتراك ويب — تطبيق الأندرويد عبر FCM
+  return { status: await deliverFcm(item, uid, fcmToken, important, attempts) };
 }
 
 function isDue(item) {
