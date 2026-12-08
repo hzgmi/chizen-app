@@ -1,11 +1,16 @@
 name: Push Notifications Sender
 
-# مجاني بالكامل: لا يحتاج سيرفر ولا Termux ولا مستمع دائم.
-# يعمل تلقائياً كل 5 دقائق، ويمكن تشغيله يدوياً من تبويب Actions.
+# مجاني بالكامل: لا سيرفر، لا Termux، لا مستمع دائم، لا بطاقة بنكية.
+#
+# الإرسال يعمل بطريقتين معاً لضمان الانتظام:
+#  1) حلقة ذاتية: بعد كل تشغيل ننتظر بداية الـ 5 دقائق التالية ثم نُطلق التشغيل
+#     التالي عبر repository_dispatch (chain.js). لا تعتمد على جدولة GitHub.
+#  2) cron احتياطي + أي تحديث على main + تشغيل يدوي من تبويب Actions.
 on:
   schedule:
     - cron: '2/5 * * * *'
-  # شبكة أمان: أي تحديث على الفرع الرئيسي يفرّغ قائمة الانتظار فوراً
+  repository_dispatch:
+    types: [tick]
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,7 +25,7 @@ on:
           - 'true'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: push-notifications-sender
@@ -29,7 +34,7 @@ concurrency:
 jobs:
   send:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,3 +59,23 @@ jobs:
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
         run: node index.js
+
+      # ── إبقاء الحلقة حيّة: انتظر بداية الـ 5 دقائق التالية ثم أطلق التشغيل التالي ──
+      - name: Keep the 5-minute chain alive
+        if: github.event_name != 'workflow_dispatch'
+        working-directory: tools/push-sender
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          OUT="$(node chain.js)"
+          echo "$OUT"
+          if echo "$OUT" | grep -q 'CHAIN_CLAIM=1'; then
+            curl -sS -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/dispatches" \
+              -d '{"event_type":"tick"}' \
+              -w "dispatch http=%{http_code}\n"
+          fi
