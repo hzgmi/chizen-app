@@ -241,7 +241,7 @@ async function processQueueItem(item) {
     // VAPID key changed / subscription belongs to an older key:
     // keep the message pending until the client re-subscribes with the new key.
     if (code === 401 || code === 403) {
-      if (attempts >= 24) {
+      if (attempts >= 96) {
         await item.ref.set({
           status: 'failed',
           attempts: attempts,
@@ -254,7 +254,7 @@ async function processQueueItem(item) {
         status: 'pending',
         attempts: attempts,
         lastError: 'HTTP ' + code + ': waiting for client to resubscribe with new VAPID key',
-        nextAttemptAt: new Date(Date.now() + 2 * 60 * 60 * 1000)
+        nextAttemptAt: new Date(Date.now() + 15 * 60 * 1000)
       }, { merge: true });
       return { status: 'wait_resubscribe' };
     }
@@ -323,8 +323,10 @@ function itemUid(item) {
   return item.userId || item.uid || (item.data && item.data.userId) || '';
 }
 
+// الوقت الفعلي للرسالة: وقت الجدولة إن وُجد، وإلا وقت الإنشاء.
+// بهذا لا يُعتبر إشعار مجدول لشهر قادم «قديماً» عند وصول موعده.
 function itemCreatedAt(item) {
-  return firstMs(item, ['createdAt', 'scheduledAt']) || Date.now();
+  return firstMs(item, ['scheduledAt', 'createdAt']) || Date.now();
 }
 
 function itemType(item) {
