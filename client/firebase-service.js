@@ -97,7 +97,11 @@ window.FB = {
     if (!this.auth) return null;
     try { var r = await this.auth.getRedirectResult(); return (r && r.user) ? r.user : null; } catch(e) { return null; }
   },
-  logout: async function() { if (!this.auth) return; await this.auth.signOut(); },
+  logout: async function() {
+    // إلغاء إشعارات المتصفح قبل الخروج حتى لا تصل إشعارات هذا الحساب بعد خروجه
+    try { if (window.WebPush && typeof window.WebPush.unsubscribe === 'function') await window.WebPush.unsubscribe(); } catch(e) { console.warn('[logout] webpush unsubscribe:', e && e.message); }
+    if (!this.auth) return; await this.auth.signOut();
+  },
   updateDisplayName: async function(name) {
     if (!this.currentUser) return;
     await this.currentUser.updateProfile({ displayName: name });

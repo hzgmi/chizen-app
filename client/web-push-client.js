@@ -34,6 +34,10 @@
     }
     try {
       var reg = await navigator.serviceWorker.register('sw.js');
+      // تحديث الـ Service Worker فوراً لضمان تحميل النسخة السليمة
+      try { await reg.update(); } catch(e) {}
+      // ننتظر حتى يصبح الـ Service Worker جاهزاً قبل إنشاء اشتراك push
+      try { await navigator.serviceWorker.ready; } catch(e) {}
       var perm = await Notification.requestPermission();
       if (perm !== 'granted') return false;
       var sub = await reg.pushManager.getSubscription();
@@ -60,18 +64,53 @@
     return false;
   }
 
-  async function unsubscribe() {
-    if (state.sub) { try { await state.sub.unsubscribe(); } catch(e){} state.sub = null; state.registered = false; }
-    if (window.firebase && window.firebase.auth().currentUser) {
+  async function unsubscribe(skipServer) {
+    var ok = true;
+    // إلغاء اشتراك المتصفح أولاً حتى لا تصل إشعارات حساب سابق بعد تسجيل الخروج
+    try {
+      if (state.sub) { await state.sub.unsubscribe(); }
+      else if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        var reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.pushManager) {
+          var cur = await reg.pushManager.getSubscription();
+          if (cur) await cur.unsubscribe();
+        }
+      }
+    } catch(e) { ok = false; console.warn('[WebPush] unsubscribe browser failed:', e && e.message); }
+    state.sub = null;
+    state.registered = false;
+    if (!skipServer && window.firebase && window.firebase.auth() && window.firebase.auth().currentUser) {
       try {
         await window.firebase.firestore().collection('users').doc(window.firebase.auth().currentUser.uid).update({
           webPushSubscription: window.firebase.firestore.FieldValue.delete()
         });
       } catch(e) {}
     }
+    return ok;
+  }
+
+  // عند تبديل الحساب داخل نفس الجلسة: نتخلص من اشتراك الحساب السابق
+  // حتى لا يستقبل المتصفح إشعارات حساب قديم مسجّل بنفس الاشتراك.
+  var lastUid = null;
+  function watchAuthSwitch() {
+    if (!window.firebase || !window.firebase.auth) return;
+    try {
+      window.firebase.auth().onAuthStateChanged(async function(user) {
+        if (!user || user.isAnonymous) { lastUid = null; return; }
+        if (lastUid && lastUid !== user.uid) {
+          try { await unsubscribe(true); } catch(e) {}
+          // إعادة تسجيل اشتراك جديد للحساب الجديد إن كان الإذن ممنوحاً
+          try {
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') await register();
+          } catch(e) {}
+        }
+        lastUid = user.uid;
+      });
+    } catch(e) { console.warn('[WebPush] auth watch:', e && e.message); }
   }
 
   window.WebPush = { register: register, ensure: ensure, unsubscribe: unsubscribe, state: state };
+  watchAuthSwitch();
 
   window.addEventListener('load', function() {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {

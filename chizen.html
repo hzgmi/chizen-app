@@ -11135,11 +11135,11 @@ if (window.FIREBASE_CONFIG && !firebase.apps.length) {
 }
 </script>
 
-<script src="firebase-service.js?v=2"></script>
+<script src="firebase-service.js?v=20261208a"></script>
 <script src="client/notification-sound.js"></script>
 <script src="client/sound-haptic.js"></script>
-<script src="client/notif-refresh.js?v=2"></script>
-<script src="client/web-push-client.js?v=2"></script>
+<script src="client/notif-refresh.js?v=20261208a"></script>
+<script src="client/web-push-client.js?v=20261208a"></script>
 <script>
 
 // ================= الأقسام الأساسية المثبتة =================
@@ -21227,6 +21227,28 @@ document.addEventListener('keydown', function(e) {
     externalDisabled = !externalDisabled;
     updateToggleUI();
     try {
+      if (!externalDisabled) {
+        var pushOk = false;
+        try {
+          if (window.ChizenNotifications && typeof window.ChizenNotifications.refresh === 'function') {
+            var r = await window.ChizenNotifications.refresh();
+            pushOk = !(r && r.ok === false);
+          } else if (window.WebPush && typeof window.WebPush.register === 'function') {
+            pushOk = await window.WebPush.register();
+          } else {
+            pushOk = true;
+          }
+        } catch(regErr) {
+          console.warn('[toggle] push register failed:', regErr && regErr.message);
+          pushOk = false;
+        }
+        if (!pushOk) {
+          externalDisabled = !externalDisabled;
+          updateToggleUI();
+          if (window.toast) window.toast('تعذّر تفعيل الإشعارات — اسمح بالإشعارات من إعدادات المتصفح', 'err');
+          return;
+        }
+      }
       await FB.db.collection('users').doc(FB.currentUser.uid).set({
         notif_prefs: { externalDisabled: externalDisabled }
       }, { merge: true });
@@ -21754,6 +21776,15 @@ html:not([data-theme="light"]) .chz-feedback-switch { background: #4b5563; }
       }
       if (isProcessing) { console.log('[v74] debounce'); return; }
       isProcessing = true;
+
+      // نطلب إذن الإشعارات مبكراً أثناء تفاعل المستخدم (قبل أي انتظار شبكة)
+      try {
+        var _wrapNow = document.getElementById('notif-toggle-wrap');
+        if (_wrapNow && _wrapNow.classList.contains('off') &&
+            typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          Notification.requestPermission().catch(function(){});
+        }
+      } catch(e) {}
       
       // Read authoritative state from Firestore
       var currentDisabled = false;
@@ -21779,6 +21810,33 @@ html:not([data-theme="light"]) .chz-feedback-switch { background: #4b5563; }
       window.ChizenFeedback.toggle();
       
       try {
+        // عند التفعيل: نطلب إذن المتصفح ونسجّل اشتراك push فعلياً (كان يُحفظ التفضيل فقط)
+        if (!newDisabled) {
+          var pushOk = false;
+          try {
+            if (window.ChizenNotifications && typeof window.ChizenNotifications.refresh === 'function') {
+              var regRes = await window.ChizenNotifications.refresh();
+              pushOk = !(regRes && regRes.ok === false);
+            } else if (window.WebPush && typeof window.WebPush.register === 'function') {
+              pushOk = await window.WebPush.register();
+            } else {
+              pushOk = true; // لا يوجد دعم push — نحفظ التفضيل فقط
+            }
+          } catch(regErr) {
+            console.warn('[v74] push registration failed:', regErr && regErr.message);
+            pushOk = false;
+          }
+          if (!pushOk) {
+            // فشل الإذن/التسجيل — نرجع الحالة ونخبر المستخدم
+            if (wrap) wrap.classList.toggle('off', currentDisabled);
+            if (icon) icon.textContent = currentDisabled ? '🔕' : '🔔';
+            if (sub) sub.textContent = currentDisabled ? 'لن تصلك إشعارات تلقائية على الهاتف' : 'ستصلك تنبهات فورية على الهاتف';
+            window.ChizenFeedback.error();
+            silentToast('تعذّر تفعيل الإشعارات — اسمح بالإشعارات من إعدادات المتصفح', 'err');
+            return;
+          }
+        }
+
         await FB.db.collection('users').doc(FB.currentUser.uid).set({
           notif_prefs: { externalDisabled: newDisabled }
         }, { merge: true });

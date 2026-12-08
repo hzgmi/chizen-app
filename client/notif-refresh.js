@@ -151,6 +151,7 @@
     
     // 2. Register SW
     var reg = await navigator.serviceWorker.register('sw.js');
+    try { await reg.update(); } catch(e) {}
     await navigator.serviceWorker.ready;
     
     // 3. Get or create subscription
