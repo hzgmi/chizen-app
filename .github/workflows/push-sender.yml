@@ -69,6 +69,8 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          # في تشغيلات push نتأكد فقط أن السلسلة حيّة (لا ننتظر 5 دقائق بلا داعٍ)
+          CHAIN_REQUIRE_STALE_SEC: ${{ github.event_name == 'push' && '900' || '0' }}
         run: |
           OUT="$(node chain.js || true)"
           echo "$OUT"

@@ -24,6 +24,8 @@ const admin = require('firebase-admin');
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'cheezan-app';
 const SLOT_MS = Math.max(60, Number(process.env.CHAIN_SLOT_SECONDS || 300)) * 1000;
 const SHOULD_WAIT = !/^(0|false|no)$/i.test(String(process.env.CHAIN_WAIT || '1'));
+// إن كان التشغيل الحالي بسبب push: لا ننتظر ولا نُطلق سلسلة إن كانت السلسلة حيّة
+const REQUIRE_STALE_MS = Math.max(0, Number(process.env.CHAIN_REQUIRE_STALE_SEC || 0)) * 1000;
 const LEAD_MS = 8000; // نُطلق قبل الحدود بثوانٍ حتى يبدأ التشغيل التالي في وقته
 
 function initAdmin() {
@@ -43,6 +45,18 @@ async function main() {
   const db = admin.firestore();
   const FieldValue = admin.firestore.FieldValue;
   const ref = db.collection('config').doc('push_chain');
+
+  // تشغيل بسبب push (ليس له علاقة بالجدولة): لا نُضيِّع 5 دقائق إن كانت السلسلة حيّة
+  if (REQUIRE_STALE_MS > 0) {
+    const snap = await ref.get();
+    const last = snap.exists ? Number(snap.get('lastDispatchMs') || 0) : 0;
+    const gap = Date.now() - last;
+    if (last && gap < REQUIRE_STALE_MS) {
+      console.log('[chain] alive (last dispatch', Math.round(gap / 1000), 's ago) — no need to start a chain');
+      console.log('CHAIN_CLAIM=0');
+      return;
+    }
+  }
 
   // الفترة القادمة (بداية دقيقة قابلة للقسمة على 5)
   const now = Date.now();
