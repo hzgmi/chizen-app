@@ -541,6 +541,26 @@ function selectBatch(items) {
       });
     }
 
+    // نفس النص (نفس الحدث) خلال 10 دقائق: نُبقي الأحدث فقط (يمنع إشعار مكرر)
+    const byText = new Map();
+    kept.forEach(function (x) {
+      const key = itemType(x) + '|' + String(x.title || '').trim();
+      if (!byText.has(key)) byText.set(key, []);
+      byText.get(key).push(x);
+    });
+    byText.forEach(function (group) {
+      if (group.length < 2) return;
+      group.sort(function (a, b) { return itemCreatedAt(a) - itemCreatedAt(b); });
+      for (let i = 1; i < group.length; i++) {
+        if (itemCreatedAt(group[i]) - itemCreatedAt(group[i - 1]) < 10 * 60000 && group[i].important !== true) {
+          dropped.push({ item: group[i - 1], reason: 'duplicate_text' });
+          group[i - 1].__drop = true;
+        }
+      }
+    });
+    kept = kept.filter(function (x) { return x.__drop !== true; });
+    kept.forEach(function (x) { delete x.__drop; });
+
     // تحديثات الطلب: آخر تحديثين فقط
     const orders = kept.filter(function (x) { return ORDER_TYPES.has(itemType(x)); });
     if (orders.length > 2) {
