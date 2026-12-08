@@ -399,27 +399,98 @@ window.addEventListener("error", function(e) {
   }, 60000);
 })();
 </script>
-<!-- ═══ NATIVE STATUS BAR SYNC (APK) ═══ -->
+<!-- ═══ NATIVE STATUS BAR / SAFE AREA SYNC (APK) ═══ -->
+<style id="chz-native-safearea">
+  /* شريط الحالة: خلفية بلون الثيم + إزاحة التطبيق تحته (أندرويد 15/16 يفرض edge-to-edge) */
+  html.chz-native::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--chz-sb, 0px);
+    background: #f8fafc;
+    z-index: 2147483000;
+    pointer-events: none;
+  }
+  html.chz-native[data-theme="dark"]::before { background: #05050f; }
+  html.chz-native #app {
+    margin-top: var(--chz-sb, 0px) !important;
+    height: calc(var(--app-height, 100vh) - var(--chz-sb, 0px)) !important;
+  }
+  /* ألغِ أي حشوة سابقة تعتمد على env حتى لا تتكرر الإزاحة داخل التطبيق */
+  html.chz-native body #sc-home .chz-hdr { padding-top: 8px !important; }
+  html.chz-native #sc-category .st { height: 0 !important; }
+</style>
 <script>
 (function(){
-  function isNative(){ try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch(e){ return false; } }
+  function isNative(){
+    try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch(e){ return false; }
+  }
   if (!isNative()) return;
-  function sync(){
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    var bg = dark ? '#0a0a15' : '#faf7ff';
-    var P = null;
-    try { P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; } catch(e){}
-    if (P) {
-      try { if (P.setStyle) P.setStyle({ style: dark ? 'LIGHT' : 'DARK' }); } catch(e){}
-      try { if (P.setBackgroundColor) P.setBackgroundColor({ color: bg }); } catch(e){}
+  var root = document.documentElement;
+  function plugin(name){
+    try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; } catch(e){ return null; }
+  }
+  var SysBars = plugin('SystemBars');
+  var StatusBar = plugin('StatusBar');
+
+  // هل التطبيق يمتد تحت شريط الحالة فعلاً (أندرويد 15/16 يفرض ذلك)؟
+  // على الأجهزة الأقدم يكون WebView أسفل الشريط أصلاً فلا نضيف أي إزاحة.
+  function isEdgeToEdge(){
+    try {
+      var sh = (window.screen && window.screen.height) || 0;
+      var ih = window.innerHeight || 0;
+      if (!sh || !ih) return true;
+      return ih >= sh - 8;
+    } catch(e){ return true; }
+  }
+
+  function applyInsets(){
+    root.classList.add('chz-native');
+    function measureInset(h){
+      var inset = h || 0;
+      try { inset = Math.max(inset, parseFloat(getComputedStyle(root).getPropertyValue('--safe-area-inset-top')) || 0); } catch(e){}
+      try {
+        var p = document.createElement('div');
+        p.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none;';
+        document.body.appendChild(p);
+        inset = Math.max(inset, p.getBoundingClientRect().height || 0);
+        p.parentNode.removeChild(p);
+      } catch(e){}
+      return inset;
     }
+    function set(h){
+      var px = isEdgeToEdge() ? measureInset(h) : 0;
+      root.style.setProperty('--chz-sb', px + 'px');
+    }
+    if (StatusBar && StatusBar.getInfo) {
+      StatusBar.getInfo().then(function(info){ set(info && info.height); }).catch(function(){ set(0); });
+    } else {
+      set(0);
+    }
+  }
+
+  function applyStyle(){
+    var dark = root.getAttribute('data-theme') === 'dark';
+    var style = dark ? 'DARK' : 'LIGHT'; // DARK = أيقونات فاتحة على خلفية داكنة
+    try { if (SysBars && SysBars.setStyle) SysBars.setStyle({ style: style }); } catch(e){}
+    try { if (StatusBar && StatusBar.setStyle) StatusBar.setStyle({ style: style }); } catch(e){}
     try {
       var m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.setAttribute('content', bg);
+      if (m) m.setAttribute('content', dark ? '#0a0a15' : '#faf7ff');
     } catch(e){}
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();
-  try { new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] }); } catch(e){}
+
+  function run(){ applyInsets(); applyStyle(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+  try { new MutationObserver(applyStyle).observe(root, { attributes: true, attributeFilter: ['data-theme'] }); } catch(e){}
+  try {
+    window.addEventListener('resize', applyInsets);
+    window.addEventListener('orientationchange', function(){ setTimeout(applyInsets, 250); });
+  } catch(e){}
+  try {
+    var AppP = plugin('App');
+    if (AppP && AppP.addListener) AppP.addListener('resume', function(){ setTimeout(run, 300); });
+  } catch(e){}
 })();
 </script>
 
@@ -22665,25 +22736,35 @@ window.__showLoginModal = function(actionLabel, pendingAction){
 
 <script id="v326-silver-js">
 (function(){
+  var hidden = false;
   function hideLoader(){
+    if (hidden) return;
+    hidden = true;
     var loader = document.getElementById("v326-loader");
     if (!loader) return;
+    loader.style.transition = "opacity 0.25s ease";
     loader.style.opacity = "0";
-    setTimeout(function(){ if(loader.parentNode) loader.remove(); }, 450);
+    setTimeout(function(){ if(loader.parentNode) loader.remove(); }, 280);
     console.log("[v326] loader removed");
   }
-  
-  var tries = 0;
-  var check = setInterval(function(){
-    tries++;
-    if (window.APP && window.APP.products && window.APP.products.length > 0) {
-      clearInterval(check);
-      setTimeout(hideLoader, 250); // 250ms لضمان استقرار أولي
-    } else if (tries > 80) {
-      clearInterval(check);
-      hideLoader(); // إخفاء قسري بعد 3s
-    }
-  }, 100);
+  function plan(){
+    // لا ننتظر تحميل المنتجات: نكشف الواجهة فوراً (هياكل التحميل تحتها) حتى لا يشعر العميل بالتهنيج
+    var started = Date.now();
+    var MIN = 260;   // أقل مدة لعرض الكلمة حتى لا تظهر كوميض
+    var MAX = 1200;  // سقف أقصى مهما كانت الشبكة بطيئة
+    setTimeout(hideLoader, MIN);
+    setTimeout(hideLoader, MAX);
+    var tries = 0;
+    var check = setInterval(function(){
+      tries++;
+      if ((window.APP && window.APP.products && window.APP.products.length > 0) || tries > (MAX / 100)) {
+        clearInterval(check);
+        hideLoader();
+      }
+    }, 100);
+    window.addEventListener('load', function(){ setTimeout(hideLoader, 60); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', plan); else plan();
 })();
 </script>
 

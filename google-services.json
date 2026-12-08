@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "217459704853-o1alj39q6e1gl890vufv75g758imaiig.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cheezan.app",
+            "certificate_hash": "ae4b59a3a5904e7207c4cb767377effba9b8bbd5"
+          }
+        },
+        {
           "client_id": "217459704853-3vmkp252pt8as7bfigkqh692du7rp7ao.apps.googleusercontent.com",
           "client_type": 3
         }

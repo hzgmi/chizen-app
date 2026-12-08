@@ -33,24 +33,58 @@
 (function(){
   function isNative(){ try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch(e){ return false; } }
   if (!isNative()) return;
-  function sync(){
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    var bg = dark ? '#0a0a15' : '#faf7ff';
-    var P = null;
-    try { P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; } catch(e){}
-    if (P) {
-      try { if (P.setStyle) P.setStyle({ style: dark ? 'LIGHT' : 'DARK' }); } catch(e){}
-      try { if (P.setBackgroundColor) P.setBackgroundColor({ color: bg }); } catch(e){}
-    }
+  var root = document.documentElement;
+  function plugin(name){ try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; } catch(e){ return null; } }
+  var SysBars = plugin('SystemBars');
+  var StatusBar = plugin('StatusBar');
+
+  function isEdgeToEdge(){
     try {
-      var m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.setAttribute('content', bg);
-    } catch(e){}
+      var sh = (window.screen && window.screen.height) || 0;
+      var ih = window.innerHeight || 0;
+      if (!sh || !ih) return true;
+      return ih >= sh - 8;
+    } catch(e){ return true; }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();
-  try { new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] }); } catch(e){}
+  function applyInsets(){
+    root.classList.add('chz-native');
+    function set(h){ root.style.setProperty('--chz-sb', (isEdgeToEdge() ? (h || 0) : 0) + 'px'); }
+    if (StatusBar && StatusBar.getInfo) {
+      StatusBar.getInfo().then(function(info){ set(info && info.height); }).catch(function(){ set(0); });
+    } else { set(0); }
+  }
+  function applyStyle(){
+    var dark = root.getAttribute('data-theme') === 'dark';
+    var style = dark ? 'DARK' : 'LIGHT';
+    try { if (SysBars && SysBars.setStyle) SysBars.setStyle({ style: style }); } catch(e){}
+    try { if (StatusBar && StatusBar.setStyle) StatusBar.setStyle({ style: style }); } catch(e){}
+  }
+  function run(){ applyInsets(); applyStyle(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+  try { new MutationObserver(applyStyle).observe(root, { attributes: true, attributeFilter: ['data-theme'] }); } catch(e){}
+  try {
+    window.addEventListener('resize', applyInsets);
+    window.addEventListener('orientationchange', function(){ setTimeout(applyInsets, 250); });
+  } catch(e){}
+  try {
+    var AppP = plugin('App');
+    if (AppP && AppP.addListener) AppP.addListener('resume', function(){ setTimeout(run, 300); });
+  } catch(e){}
 })();
 </script>
+<style id="chz-native-safearea">
+  html.chz-native::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--chz-sb, 0px);
+    background: #f8fafc;
+    z-index: 2147483000;
+    pointer-events: none;
+  }
+  html.chz-native[data-theme="dark"]::before { background: #05050f; }
+  html.chz-native body { padding-top: var(--chz-sb, 0px); }
+</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#02051b">
@@ -1047,6 +1081,7 @@ var AUTH = {
   },
   googleLogin: async function() {
     if (this._busy) return;
+    if (this._isNativeApp && this._isNativeApp()) { return this.googleLoginNative(); }
     if (!window.FB || !FB.auth ||
         typeof FB.auth.signInWithRedirect !== 'function' ||
         typeof FB.auth.signInWithPopup !== 'function') {
@@ -1083,6 +1118,54 @@ var AUTH = {
       var msg = 'فشل الدخول بـ Google';
       if (c === 'auth/unauthorized-domain') msg = 'النطاق غير مصرح';
       else if (c === 'auth/network-request-failed') msg = 'تحقق من الإنترنت';
+      this.showErr('login-err', msg);
+    }
+  },
+  _isNativeApp: function() {
+    try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch(e) { return false; }
+  },
+  _nativePlugin: function(name) {
+    try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; } catch(e) { return null; }
+  },
+  _waitFirebaseAuth: async function() {
+    for (var i = 0; i < 100; i++) {
+      if (window.FB && FB.auth) return FB.auth;
+      await new Promise(function(r){ setTimeout(r, 100); });
+    }
+    throw new Error('auth-not-ready');
+  },
+  googleLoginNative: async function() {
+    var FA = this._nativePlugin('FirebaseAuthentication');
+    if (!FA || typeof FA.signInWithGoogle !== 'function') {
+      this.showErr('login-err', 'تسجيل Google غير متاح على هذا الجهاز');
+      return;
+    }
+    this._setBusy(true); this.setLoading('btn-google', true);
+    try {
+      // نافذة اختيار حساب Google الأصلية داخل التطبيق (بدون متصفح خارجي)
+      var res = await withTimeout(FA.signInWithGoogle({ useCredentialManager: false }), 120000, null);
+      if (!res) throw new Error('timeout');
+      var idToken = res.credential && (res.credential.idToken || res.credential.id_token);
+      if (!idToken) throw new Error('no-id-token');
+      var auth = await this._waitFirebaseAuth();
+      var cred = firebase.auth.GoogleAuthProvider.credential(idToken);
+      var result = await withTimeout(auth.signInWithCredential(cred), 30000, null);
+      if (!result) throw new Error('timeout');
+      var user = result.user || res.user || null;
+      var existing = await withTimeout(FB.getUserProfile(), 5000, null);
+      if (!existing && user) {
+        await withTimeout(FB.saveUserProfile({ name: user.displayName || 'مستخدم', email: user.email || '', phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null);
+      }
+      this.setLoading('btn-google', false);
+      this.redirect();
+    } catch (e) {
+      this.setLoading('btn-google', false); this._setBusy(false); this.hideOverlay();
+      var code = String((e && (e.code || e.message)) || '');
+      if (/cancel|12501|popup-closed/i.test(code)) return;
+      var msg = 'تعذّر الدخول بـ Google';
+      if (/network|offline/i.test(code)) msg = 'تحقق من الإنترنت';
+      else if (/12500|12502|DEVELOPER_ERROR|\b10\b/i.test(code)) msg = 'إعداد Google غير مكتمل — ثبّت أحدث نسخة';
+      try { console.warn('[google-native]', e); } catch(_) {}
       this.showErr('login-err', msg);
     }
   },

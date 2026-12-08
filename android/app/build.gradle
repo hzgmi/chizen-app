@@ -17,9 +17,20 @@ android {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    signingConfigs {
+        debug {
+            storeFile file('chizen-debug.jks')
+            storePassword 'chizen2026'
+            keyAlias 'chizen-debug'
+            keyPassword 'chizen2026'
         }
     }
 }
