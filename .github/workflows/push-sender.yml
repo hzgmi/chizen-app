@@ -5,6 +5,9 @@ name: Push Notifications Sender
 on:
   schedule:
     - cron: '*/5 * * * *'
+  # شبكة أمان: أي تحديث على الفرع الرئيسي يفرّغ قائمة الانتظار فوراً
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
