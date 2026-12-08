@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   
-  var VAPID = 'BLdRrZ8k1oG70PhA_Yxc7QHMV27MDfE827UP8Yxttv5BU5iM3FHFoyQdBQkf5bOM9-9Kb5OIQ1nI5YBj_qNwF7Q';
+  var VAPID = 'BIWUd7A0NtkzJd-dJcxuvWixAA8CV3ULYSUZxP0Yu1BMC5OZtHx9ERa6V13KzVkmGY0U0HduTjl2Zz3G7cJKVJU';
   
   function urlB64ToUint8(b64) {
     var pad = '='.repeat((4 - b64.length % 4) % 4);
@@ -11,6 +11,20 @@
     var arr = new Uint8Array(raw.length);
     for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
     return arr;
+  }
+
+  function hasCurrentKey(sub) {
+    try {
+      var expected = urlB64ToUint8(VAPID);
+      var actual = sub && sub.options && sub.options.applicationServerKey;
+      if (!actual) return false;
+      var bytes = new Uint8Array(actual);
+      if (bytes.length !== expected.length) return false;
+      for (var i = 0; i < bytes.length; i++) {
+        if (bytes[i] !== expected[i]) return false;
+      }
+      return true;
+    } catch(e) { return false; }
   }
   
   function isAPK(){
@@ -156,6 +170,10 @@
     
     // 3. Get or create subscription
     var sub = await reg.pushManager.getSubscription();
+    if (sub && !hasCurrentKey(sub)) {
+      try { await sub.unsubscribe(); } catch(e) {}
+      sub = null;
+    }
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,

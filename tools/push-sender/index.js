@@ -1,0 +1,589 @@
+'use strict';
+
+/*
+ * CHIZEN — Scheduled Web Push sender
+ * ----------------------------------
+ * Runs from a GitHub Actions cron every 5 minutes (free, public repo).
+ * It reads due documents from Firestore `push_queue`, sends them through the
+ * Web Push protocol with VAPID, and records the result. It also creates
+ * in-app notifications for scheduled announcements and sends one reminder
+ * per inactive customer (max once every 7 days).
+ *
+ * No long-running listener / Termux process is required.
+ */
+
+const admin = require('firebase-admin');
+const webpush = require('web-push');
+
+const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'cheezan-app';
+const VAPID_PUBLIC = String(process.env.VAPID_PUBLIC_KEY || '').trim();
+const VAPID_PRIVATE = String(process.env.VAPID_PRIVATE_KEY || '').trim();
+const VAPID_SUBJECT = String(process.env.VAPID_SUBJECT || 'mailto:hazimchat@gmail.com').trim();
+const DRY_RUN = /^(1|true|yes)$/i.test(String(process.env.DRY_RUN || ''));
+const MAX_SEND = Math.max(1, Number(process.env.MAX_SEND || 200));
+const CONCURRENCY = Math.max(1, Math.min(20, Number(process.env.PUSH_CONCURRENCY || 8)));
+const MAX_ATTEMPTS = 5;
+const RETENTION_DAYS = 7;
+const MAX_QUEUE_AGE_HOURS = Math.max(1, Number(process.env.MAX_QUEUE_AGE_HOURS || 36));
+const MAX_PER_USER = Math.max(1, Number(process.env.MAX_PER_USER || 5));
+const REMINDER_AFTER_DAYS = 3;
+const REMINDER_COOLDOWN_DAYS = 7;
+const REMINDER_DAILY_MAX = Math.max(1, Number(process.env.REMINDER_DAILY_MAX || 150));
+
+const MARKETING_TYPES = new Set(['welcome', 'returning', 'reminder']);
+const ORDER_TYPES = new Set(['order', 'payment', 'payment_verified', 'shipping', 'delivery', 'delivered']);
+
+const EMPLOYEE_ROLES = new Set([
+  'super_admin', 'superadmin', 'admin', 'employee',
+  'cat_manager', 'delivery_mgr', 'accountant', 'bookings_mgr'
+]);
+
+if (!VAPID_PUBLIC || !VAPID_PRIVATE) {
+  throw new Error('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are required');
+}
+webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
+
+function initAdmin() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  let credential;
+  if (raw) {
+    let json;
+    try {
+      const text = raw.trim().startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+      json = JSON.parse(text);
+    } catch (e) {
+      throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON/base64');
+    }
+    credential = admin.credential.cert(json);
+  } else {
+    credential = admin.credential.applicationDefault();
+  }
+  admin.initializeApp({ credential: credential, projectId: PROJECT_ID });
+}
+
+initAdmin();
+const db = admin.firestore();
+const FieldValue = admin.firestore.FieldValue;
+
+// ─── helpers ────────────────────────────────────────────────────────────────
+
+function tsToMs(value) {
+  if (!value) return 0;
+  if (typeof value === 'number') return value > 0 ? value : 0;
+  if (value instanceof Date) return value.getTime();
+  if (typeof value.toMillis === 'function') {
+    try { return value.toMillis(); } catch (e) { return 0; }
+  }
+  if (typeof value.seconds === 'number') return value.seconds * 1000;
+  if (typeof value === 'string') {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return n;
+    const t = Date.parse(value);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  return 0;
+}
+
+function firstMs(obj, keys) {
+  for (let i = 0; i < keys.length; i++) {
+    const ms = tsToMs(obj && obj[keys[i]]);
+    if (ms) return ms;
+  }
+  return 0;
+}
+
+function shortError(err) {
+  const raw = (err && (err.body || err.message || err)) || 'unknown error';
+  return String(raw).replace(/\s+/g, ' ').slice(0, 300);
+}
+
+function dayKey(date) {
+  // Yemen is UTC+3 (no DST)
+  const yemen = new Date(date.getTime() + 3 * 60 * 60 * 1000);
+  return yemen.toISOString().slice(0, 10);
+}
+
+function yemenHour(date) {
+  return new Date(date.getTime() + 3 * 60 * 60 * 1000).getUTCHours();
+}
+
+function displayName(user) {
+  const raw = String((user && (user.name || user.displayName)) || '').trim();
+  if (!raw || raw.indexOf('@') !== -1) return 'صديقنا';
+  return raw.split(/\s+/)[0] || 'صديقنا';
+}
+
+const userCache = new Map();
+
+async function getUser(uid) {
+  if (userCache.has(uid)) return userCache.get(uid);
+  const snap = await db.collection('users').doc(uid).get();
+  const data = snap.exists ? snap.data() : null;
+  userCache.set(uid, data);
+  return data;
+}
+
+function subscriptionOf(user) {
+  const sub = user && user.webPushSubscription;
+  if (!sub || !sub.endpoint || !sub.keys) return null;
+  return sub;
+}
+
+function isPushDisabled(user) {
+  return !!(user && user.notif_prefs && user.notif_prefs.externalDisabled === true);
+}
+
+function buildPayload(item) {
+  const data = Object.assign({}, item.data || {});
+  const deepLink = item.deepLink || data.deepLink || data.url || item.url || 'chizen.html';
+  data.url = deepLink;
+  if (item.event && !data.event) data.event = item.event;
+  if (item.type && !data.type) data.type = item.type;
+  const payload = {
+    title: item.title || 'CHIZEN',
+    body: item.body || item.text || '',
+    icon: item.icon || 'https://i.ibb.co/FkvCmDwy/logo.png',
+    data: data,
+    requireInteraction: item.important === true
+  };
+  if (item.image) payload.image = item.image;
+  return JSON.stringify(payload);
+}
+
+async function mark(ref, patch) {
+  if (DRY_RUN) return;
+  await ref.set(Object.assign({ processedAt: FieldValue.serverTimestamp() }, patch), { merge: true });
+}
+
+async function createInAppNotification(item, uid) {
+  const data = item.data || {};
+  const deepLink = item.deepLink || data.deepLink || data.url || null;
+  await db.collection('notifications').add({
+    userId: uid,
+    title: item.title || 'CHIZEN',
+    body: item.body || item.text || '',
+    type: item.type || 'info',
+    event: item.event || data.event || 'scheduled_broadcast',
+    icon: item.icon || 'ℹ️',
+    important: item.important === true,
+    deepLink: deepLink,
+    read: false,
+    audience: item.audience || 'customer',
+    createdAt: FieldValue.serverTimestamp()
+  });
+}
+
+// ─── queue ──────────────────────────────────────────────────────────────────
+
+async function processQueueItem(item) {
+  const uid = item.userId || item.uid || (item.data && item.data.userId);
+  if (!uid) {
+    await mark(item.ref, { status: 'invalid', lastError: 'missing userId' });
+    return { status: 'invalid' };
+  }
+
+  const user = await getUser(uid);
+  if (!user) {
+    await mark(item.ref, { status: 'no_user', lastError: 'user document not found' });
+    return { status: 'no_user' };
+  }
+
+  const important = item.important === true || item.force === true;
+  if (isPushDisabled(user) && !important) {
+    await mark(item.ref, { status: 'disabled', lastError: 'external notifications disabled by user' });
+    return { status: 'disabled' };
+  }
+
+  // Scheduled announcement: create the in-app notification exactly when due
+  if (item.createNotification === true && item.notificationCreated !== true) {
+    if (!DRY_RUN) {
+      await createInAppNotification(item, uid);
+      await item.ref.set({ notificationCreated: true }, { merge: true });
+    }
+    item.notificationCreated = true;
+  }
+
+  if (item.deliverPush === false) {
+    await mark(item.ref, { status: 'sent', sentAt: FieldValue.serverTimestamp(), channel: 'internal' });
+    return { status: 'sent' };
+  }
+
+  const subscription = subscriptionOf(user);
+  if (!subscription) {
+    await mark(item.ref, { status: 'no_subscription', lastError: 'no webPushSubscription on user' });
+    return { status: 'no_subscription' };
+  }
+
+  const payload = buildPayload(item);
+  if (DRY_RUN) {
+    console.log('[dry-run] would push to', uid.slice(-6), '|', item.type || 'info', '|', item.title || '');
+    return { status: 'dry_run' };
+  }
+
+  const attempts = Number(item.attempts || 0) + 1;
+  try {
+    await webpush.sendNotification(subscription, payload, {
+      TTL: Number(item.ttl || 86400),
+      urgency: important ? 'high' : 'normal'
+    });
+    await item.ref.set({
+      status: 'sent',
+      channel: 'push',
+      sentAt: FieldValue.serverTimestamp(),
+      attempts: attempts,
+      lastError: FieldValue.delete(),
+      nextAttemptAt: FieldValue.delete()
+    }, { merge: true });
+    return { status: 'sent' };
+  } catch (err) {
+    const code = Number(err && err.statusCode) || 0;
+
+    // VAPID key changed / subscription belongs to an older key:
+    // keep the message pending until the client re-subscribes with the new key.
+    if (code === 401 || code === 403) {
+      if (attempts >= 24) {
+        await item.ref.set({
+          status: 'failed',
+          attempts: attempts,
+          lastError: 'HTTP ' + code + ': VAPID mismatch (no resubscribe)',
+          processedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        return { status: 'failed' };
+      }
+      await item.ref.set({
+        status: 'pending',
+        attempts: attempts,
+        lastError: 'HTTP ' + code + ': waiting for client to resubscribe with new VAPID key',
+        nextAttemptAt: new Date(Date.now() + 2 * 60 * 60 * 1000)
+      }, { merge: true });
+      return { status: 'wait_resubscribe' };
+    }
+
+    // Subscription is gone on this browser: clean it so we stop retrying it.
+    if (code === 404 || code === 410) {
+      try {
+        await db.collection('users').doc(uid).update({
+          webPushSubscription: FieldValue.delete(),
+          webPushUpdatedAt: FieldValue.delete()
+        });
+        userCache.delete(uid);
+      } catch (e) { /* ignore */ }
+      await item.ref.set({
+        status: 'expired',
+        attempts: attempts,
+        lastError: 'push subscription expired',
+        processedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return { status: 'expired' };
+    }
+
+    // Permanent client error (bad request, VAPID mismatch, payload too large...)
+    if (code >= 400 && code < 500 && code !== 408 && code !== 429) {
+      await item.ref.set({
+        status: 'failed',
+        attempts: attempts,
+        lastError: 'HTTP ' + code + ': ' + shortError(err),
+        processedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return { status: 'failed' };
+    }
+
+    // Transient failure: retry with backoff.
+    if (attempts >= MAX_ATTEMPTS) {
+      await item.ref.set({
+        status: 'failed',
+        attempts: attempts,
+        lastError: shortError(err),
+        processedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return { status: 'failed' };
+    }
+
+    const delaySec = Math.min(3600, 60 * Math.pow(2, attempts));
+    await item.ref.set({
+      status: 'pending',
+      attempts: attempts,
+      lastError: shortError(err),
+      nextAttemptAt: new Date(Date.now() + delaySec * 1000)
+    }, { merge: true });
+    return { status: 'retry' };
+  }
+}
+
+function isDue(item) {
+  const now = Date.now();
+  const scheduled = firstMs(item, ['scheduledAt', 'sendAt', 'scheduledFor']);
+  if (scheduled && scheduled > now) return false;
+  const retry = firstMs(item, ['nextAttemptAt', 'retryAt']);
+  if (retry && retry > now) return false;
+  return true;
+}
+
+function itemUid(item) {
+  return item.userId || item.uid || (item.data && item.data.userId) || '';
+}
+
+function itemCreatedAt(item) {
+  return firstMs(item, ['createdAt', 'scheduledAt']) || Date.now();
+}
+
+function itemType(item) {
+  return String(item.type || (item.data && item.data.type) || 'info').toLowerCase();
+}
+
+// يمنع إغراق العميل برسائل قديمة/مكررة عند أول تشغيل أو بعد انقطاع.
+function selectBatch(items) {
+  const byUser = new Map();
+  items.forEach(function (item) {
+    const uid = itemUid(item);
+    if (!byUser.has(uid)) byUser.set(uid, []);
+    byUser.get(uid).push(item);
+  });
+
+  const selected = [];
+  const dropped = [];
+
+  byUser.forEach(function (list) {
+    list.sort(function (a, b) { return itemCreatedAt(a) - itemCreatedAt(b); });
+    let kept = list.slice();
+
+    // رسائل الترحيب/العودة/التذكير: الأحدث فقط
+    const marketing = list.filter(function (x) { return MARKETING_TYPES.has(itemType(x)); });
+    if (marketing.length > 1) {
+      const latest = marketing[marketing.length - 1];
+      marketing.forEach(function (m) {
+        if (m !== latest && m.important !== true) dropped.push({ item: m, reason: 'duplicate_marketing' });
+      });
+      kept = kept.filter(function (x) {
+        return !MARKETING_TYPES.has(itemType(x)) || x === latest;
+      });
+    }
+
+    // تحديثات الطلب: آخر تحديثين فقط
+    const orders = kept.filter(function (x) { return ORDER_TYPES.has(itemType(x)); });
+    if (orders.length > 2) {
+      const keepOrders = orders.slice(-2);
+      orders.forEach(function (o) {
+        if (keepOrders.indexOf(o) === -1 && o.important !== true) dropped.push({ item: o, reason: 'stale_order_update' });
+      });
+      kept = kept.filter(function (x) {
+        return !ORDER_TYPES.has(itemType(x)) || keepOrders.indexOf(x) !== -1 || x.important === true;
+      });
+    }
+
+    // سقف عام لكل مستخدم في الدورة الواحدة
+    if (kept.length > MAX_PER_USER) {
+      const keep = kept.slice(-MAX_PER_USER);
+      kept.forEach(function (x) {
+        if (keep.indexOf(x) === -1 && x.important !== true) dropped.push({ item: x, reason: 'per_user_cap' });
+      });
+      kept = keep;
+    }
+
+    kept.forEach(function (x) { selected.push(x); });
+  });
+
+  selected.sort(function (a, b) { return itemCreatedAt(a) - itemCreatedAt(b); });
+  return { selected: selected, dropped: dropped };
+}
+
+async function processQueue() {
+  const snap = await db.collection('push_queue')
+    .where('status', '==', 'pending')
+    .limit(Math.max(500, MAX_SEND))
+    .get();
+
+  const now = Date.now();
+  const ageCutoff = now - MAX_QUEUE_AGE_HOURS * 3600000;
+  const due = [];
+  const stale = [];
+
+  snap.forEach(function (doc) {
+    const item = Object.assign({ id: doc.id, ref: doc.ref }, doc.data());
+    if (!isDue(item)) return;
+    if (itemCreatedAt(item) < ageCutoff) { stale.push(item); return; }
+    due.push(item);
+  });
+
+  // لا نرسل إشعارات قديمة متراكمة من فترات انقطاع المستمع
+  for (const item of stale) {
+    if (item.important === true) { due.push(item); continue; }
+    await mark(item.ref, { status: 'expired_stale', lastError: 'older than ' + MAX_QUEUE_AGE_HOURS + 'h' });
+  }
+
+  const picked = selectBatch(due);
+  for (const drop of picked.dropped) {
+    await mark(drop.item.ref, { status: 'skipped_duplicate', lastError: drop.reason });
+  }
+
+  const batch = picked.selected.slice(0, MAX_SEND);
+  const counts = {};
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < batch.length) {
+      const item = batch[cursor++];
+      let result;
+      try {
+        result = await processQueueItem(item);
+      } catch (e) {
+        console.error('[queue] item failed:', item.id, shortError(e));
+        result = { status: 'error' };
+      }
+      counts[result.status] = (counts[result.status] || 0) + 1;
+    }
+  }
+
+  const workers = [];
+  for (let i = 0; i < Math.min(CONCURRENCY, batch.length); i++) workers.push(worker());
+  await Promise.all(workers);
+
+  counts.stale = (counts.stale || 0) + stale.length;
+  counts.skipped_duplicate = (counts.skipped_duplicate || 0) + picked.dropped.length;
+
+  return { scanned: snap.size, due: due.length, processed: batch.length, counts: counts };
+}
+
+// ─── automatic reminders ────────────────────────────────────────────────────
+
+async function runReminders() {
+  const now = new Date();
+  const hour = yemenHour(now);
+  if (hour < 9 || hour > 20) return { skipped: 'outside_daytime_window' };
+
+  const today = dayKey(now);
+  const stateRef = db.collection('config').doc('push_jobs');
+  const state = await stateRef.get();
+  if (state.exists && state.data().reminderDate === today) {
+    return { skipped: 'already_ran_today' };
+  }
+
+  const snap = await db.collection('users').limit(2000).get();
+  const activeCutoff = Date.now() - REMINDER_AFTER_DAYS * 86400000;
+  const reminderCutoff = Date.now() - REMINDER_COOLDOWN_DAYS * 86400000;
+  const targets = [];
+
+  snap.forEach(function (doc) {
+    const u = doc.data();
+    if (!subscriptionOf(u)) return;
+    if (isPushDisabled(u)) return;
+    if (EMPLOYEE_ROLES.has(String(u.role || '').toLowerCase())) return;
+    if (!u.email && !u.phone) return;
+
+    const lastActive = firstMs(u, ['lastActiveAt', 'lastSeen', 'lastActiveDate', 'updatedAt', 'createdAt']);
+    if (!lastActive || lastActive > activeCutoff) return;
+
+    const lastReminder = firstMs(u, ['lastReminderPushAt', 'lastReminderAt']);
+    if (lastReminder && lastReminder > reminderCutoff) return;
+
+    targets.push({ id: doc.id, user: u, lastActive: lastActive });
+  });
+
+  targets.sort(function (a, b) { return a.lastActive - b.lastActive; });
+  const chosen = targets.slice(0, REMINDER_DAILY_MAX);
+
+  if (DRY_RUN) {
+    console.log('[dry-run] reminders eligible:', targets.length, '| would send:', chosen.length);
+    return { dryRun: true, eligible: targets.length, selected: chosen.length };
+  }
+
+  // Reserve today before sending so overlapping runs cannot duplicate.
+  await stateRef.set({
+    reminderDate: today,
+    reminderStartedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  let queued = 0;
+  for (const target of chosen) {
+    const name = displayName(target.user);
+    try {
+      await db.collection('push_queue').add({
+        userId: target.id,
+        title: '👋 اشتقنا لك يا ' + name,
+        body: 'لدينا عروض جديدة ومنتجات مختارة تنتظرك في CHIZEN 🛍️',
+        type: 'reminder',
+        event: 'reminder',
+        icon: '👋',
+        status: 'pending',
+        audience: 'customer',
+        createNotification: true,
+        scheduledAt: FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp()
+      });
+      await db.collection('users').doc(target.id).update({
+        lastReminderPushAt: FieldValue.serverTimestamp()
+      });
+      queued++;
+    } catch (e) {
+      console.error('[reminder] failed for', target.id.slice(-6), shortError(e));
+    }
+  }
+
+  return { eligible: targets.length, selected: chosen.length, queued: queued };
+}
+
+// ─── retention ──────────────────────────────────────────────────────────────
+
+async function cleanupOldQueue() {
+  if (DRY_RUN) return 0;
+  const cutoff = Date.now() - RETENTION_DAYS * 86400000;
+  const statuses = ['sent', 'expired', 'expired_stale', 'failed', 'disabled', 'no_subscription', 'no_user', 'invalid', 'skipped_duplicate'];
+  let deleted = 0;
+
+  for (const status of statuses) {
+    let snap;
+    try {
+      snap = await db.collection('push_queue').where('status', '==', status).limit(200).get();
+    } catch (e) { continue; }
+
+    const batch = db.batch();
+    let n = 0;
+    snap.forEach(function (doc) {
+      const q = doc.data();
+      const t = firstMs(q, ['processedAt', 'sentAt', 'createdAt']);
+      if (t && t < cutoff) {
+        batch.delete(doc.ref);
+        n++;
+      }
+    });
+    if (n) {
+      await batch.commit();
+      deleted += n;
+    }
+  }
+  return deleted;
+}
+
+// ─── main ───────────────────────────────────────────────────────────────────
+
+async function main() {
+  const startedAt = new Date();
+  console.log('CHIZEN push sender start', startedAt.toISOString(), DRY_RUN ? '(DRY RUN)' : '');
+
+  const queue = await processQueue();
+  console.log('[queue]', JSON.stringify(queue));
+
+  let reminders;
+  try {
+    reminders = await runReminders();
+    console.log('[reminders]', JSON.stringify(reminders));
+  } catch (e) {
+    console.error('[reminders] failed:', shortError(e));
+    reminders = { error: shortError(e) };
+  }
+
+  let cleaned = 0;
+  try {
+    cleaned = await cleanupOldQueue();
+    console.log('[cleanup] deleted', cleaned);
+  } catch (e) {
+    console.warn('[cleanup] failed:', shortError(e));
+  }
+
+  console.log('CHIZEN push sender done in', Date.now() - startedAt.getTime(), 'ms');
+}
+
+main().catch(function (err) {
+  console.error('FATAL', err && err.stack ? err.stack : err);
+  process.exit(1);
+});

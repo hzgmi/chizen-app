@@ -1,7 +1,7 @@
 /* CHIZEN — Web Push Client (Plan B) */
 (function() {
   'use strict';
-  var VAPID = 'BLdRrZ8k1oG70PhA_Yxc7QHMV27MDfE827UP8Yxttv5BU5iM3FHFoyQdBQkf5bOM9-9Kb5OIQ1nI5YBj_qNwF7Q';
+  var VAPID = 'BIWUd7A0NtkzJd-dJcxuvWixAA8CV3ULYSUZxP0Yu1BMC5OZtHx9ERa6V13KzVkmGY0U0HduTjl2Zz3G7cJKVJU';
   var state = { sub: null, registered: false };
 
   function urlB64ToUint8(b64) {
@@ -13,10 +13,24 @@
     return arr;
   }
 
+  function hasCurrentKey(sub) {
+    try {
+      var expected = urlB64ToUint8(VAPID);
+      var actual = sub && sub.options && sub.options.applicationServerKey;
+      if (!actual) return false;
+      var bytes = new Uint8Array(actual);
+      if (bytes.length !== expected.length) return false;
+      for (var i = 0; i < bytes.length; i++) {
+        if (bytes[i] !== expected[i]) return false;
+      }
+      return true;
+    } catch(e) { return false; }
+  }
+
   async function saveSub(sub) {
     if (!window.firebase || !window.firebase.firestore) return;
     var user = window.firebase.auth().currentUser;
-    if (!user) return;
+    if (!user || user.isAnonymous) return;
     try {
       await window.firebase.firestore().collection('users').doc(user.uid).set({
         webPushSubscription: sub.toJSON(),
@@ -34,9 +48,18 @@
     }
     try {
       var reg = await navigator.serviceWorker.register('sw.js');
+      // تحديث الـ Service Worker فوراً لضمان تحميل النسخة السليمة
+      try { await reg.update(); } catch(e) {}
+      // ننتظر حتى يصبح الـ Service Worker جاهزاً قبل إنشاء اشتراك push
+      try { await navigator.serviceWorker.ready; } catch(e) {}
       var perm = await Notification.requestPermission();
       if (perm !== 'granted') return false;
       var sub = await reg.pushManager.getSubscription();
+      // إذا كان الاشتراك القديم بمفتاح VAPID مختلف، نستبدله باشتراك جديد
+      if (sub && !hasCurrentKey(sub)) {
+        try { await sub.unsubscribe(); } catch(e) {}
+        sub = null;
+      }
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -60,18 +83,53 @@
     return false;
   }
 
-  async function unsubscribe() {
-    if (state.sub) { try { await state.sub.unsubscribe(); } catch(e){} state.sub = null; state.registered = false; }
-    if (window.firebase && window.firebase.auth().currentUser) {
+  async function unsubscribe(skipServer) {
+    var ok = true;
+    // إلغاء اشتراك المتصفح أولاً حتى لا تصل إشعارات حساب سابق بعد تسجيل الخروج
+    try {
+      if (state.sub) { await state.sub.unsubscribe(); }
+      else if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        var reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.pushManager) {
+          var cur = await reg.pushManager.getSubscription();
+          if (cur) await cur.unsubscribe();
+        }
+      }
+    } catch(e) { ok = false; console.warn('[WebPush] unsubscribe browser failed:', e && e.message); }
+    state.sub = null;
+    state.registered = false;
+    if (!skipServer && window.firebase && window.firebase.auth() && window.firebase.auth().currentUser) {
       try {
         await window.firebase.firestore().collection('users').doc(window.firebase.auth().currentUser.uid).update({
           webPushSubscription: window.firebase.firestore.FieldValue.delete()
         });
       } catch(e) {}
     }
+    return ok;
+  }
+
+  // عند تبديل الحساب داخل نفس الجلسة: نتخلص من اشتراك الحساب السابق
+  // حتى لا يستقبل المتصفح إشعارات حساب قديم مسجّل بنفس الاشتراك.
+  var lastUid = null;
+  function watchAuthSwitch() {
+    if (!window.firebase || !window.firebase.auth) return;
+    try {
+      window.firebase.auth().onAuthStateChanged(async function(user) {
+        if (!user || user.isAnonymous) { lastUid = null; return; }
+        if (lastUid && lastUid !== user.uid) {
+          try { await unsubscribe(true); } catch(e) {}
+          // إعادة تسجيل اشتراك جديد للحساب الجديد إن كان الإذن ممنوحاً
+          try {
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') await register();
+          } catch(e) {}
+        }
+        lastUid = user.uid;
+      });
+    } catch(e) { console.warn('[WebPush] auth watch:', e && e.message); }
   }
 
   window.WebPush = { register: register, ensure: ensure, unsubscribe: unsubscribe, state: state };
+  watchAuthSwitch();
 
   window.addEventListener('load', function() {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
