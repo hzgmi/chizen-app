@@ -62,20 +62,25 @@ jobs:
 
       # ── إبقاء الحلقة حيّة: انتظر بداية الـ 5 دقائق التالية ثم أطلق التشغيل التالي ──
       - name: Keep the 5-minute chain alive
-        if: github.event_name != 'workflow_dispatch'
+        # always(): حتى لو فشل الإرسال نُكمل السلسلة (لا نريد توقف الإشعارات)
+        if: ${{ always() && github.event_name != 'workflow_dispatch' }}
         working-directory: tools/push-sender
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          OUT="$(node chain.js)"
+          OUT="$(node chain.js || true)"
           echo "$OUT"
           if echo "$OUT" | grep -q 'CHAIN_CLAIM=1'; then
-            curl -sS -X POST \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/dispatches" \
-              -d '{"event_type":"tick"}' \
-              -w "dispatch http=%{http_code}\n"
+            for attempt in 1 2 3; do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+                -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                "https://api.github.com/repos/$GITHUB_REPOSITORY/dispatches" \
+                -d '{"event_type":"tick"}')"
+              echo "dispatch attempt $attempt -> http $code"
+              [ "$code" = "204" ] && break
+              sleep 5
+            done
           fi
