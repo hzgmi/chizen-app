@@ -37,8 +37,8 @@ self.addEventListener('push', function(event) {
   const title = data.title || 'CHIZEN';
   const options = {
     body: data.body || '',
-    icon: 'https://i.ibb.co/FkvCmDwy/logo.png',
-    badge: 'https://i.ibb.co/FkvCmDwy/logo.png',
+    icon: 'icons/icon-192.png?v=20261208',
+    badge: 'icons/badge-96.png?v=20261208',
     image: data.image || null,
     data: data.data || { url: data.url || 'chizen.html' },
     vibrate: [200, 100, 200],

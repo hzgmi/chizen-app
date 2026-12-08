@@ -32,7 +32,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#02051b">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2302051b'/><text x='50' y='68' font-family='Georgia,serif' font-size='52' font-weight='900' fill='%23ff27c9' text-anchor='middle'>C</text></svg>">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png?v=20261208">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261208">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=20261208">
+<link rel="manifest" href="manifest.json?v=20261208">
+<meta name="apple-mobile-web-app-title" content="CHIZEN">
 <title>CHIZEN — تسجيل الدخول</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,8 +75,8 @@
   .safe-top{height:24px;}
   .login-wrap{padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px;min-height:100%;justify-content:center;position:relative;}
   .brand-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;}
-  .logo-mark{width:110px;height:92px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5));margin-bottom:-6px;}
-  .logo-mark.small{width:74px;height:62px;margin-bottom:-2px;}
+  .logo-mark{width:104px;height:104px;border-radius:26px;filter:drop-shadow(0 10px 22px rgba(160,40,255,.45));margin-bottom:-6px;}
+  .logo-mark.small{width:68px;height:68px;border-radius:18px;margin-bottom:-2px;}
   .brand-name{direction:ltr;font-family:'Bodoni Moda',Georgia,serif;font-weight:900;font-size:clamp(34px,10vw,48px);letter-spacing:.015em;line-height:1.1;background:linear-gradient(95deg,#ff9a4e 0%,#ff356f 18%,#ff20c6 39%,#a72bff 59%,#4269ff 78%,#00cfff 100%);background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 0 #25074c) drop-shadow(0 4px 1px rgba(0,0,0,.85));}
   .brand-name.small{font-size:26px;}
   .auth-panel{position:relative;background:var(--glass);backdrop-filter:blur(20px) saturate(1.25);-webkit-backdrop-filter:blur(20px) saturate(1.25);border-radius:24px;padding:26px 20px;display:flex;flex-direction:column;gap:13px;box-shadow:var(--shadow-lg),inset 0 1px 0 rgba(255,255,255,.05);}
@@ -204,7 +208,7 @@
   @keyframes panelIn{from{opacity:0;transform:translateY(16px) scale(.99);}to{opacity:1;transform:translateY(0) scale(1);}}
   .screen.active .brand-wrap{animation:fadeInUp .45s cubic-bezier(.22,1,.36,1) backwards;}
   .screen.active .auth-panel{animation:panelIn .55s cubic-bezier(.22,1,.36,1) .06s backwards;}
-  @media (max-height:700px){.login-wrap{padding:14px 14px 24px;gap:12px;}.auth-panel{padding:20px 18px;gap:11px;}.brand-name{font-size:clamp(30px,9vw,40px);}.logo-mark{width:92px;height:76px;}.welcome{font-size:19px;}.otp-input{width:42px;height:52px;font-size:20px;}}
+  @media (max-height:700px){.login-wrap{padding:14px 14px 24px;gap:12px;}.auth-panel{padding:20px 18px;gap:11px;}.brand-name{font-size:clamp(30px,9vw,40px);}.logo-mark{width:88px;height:88px;}.welcome{font-size:19px;}.otp-input{width:42px;height:52px;font-size:20px;}}
   @media (max-width:360px){.social-row{grid-template-columns:1fr;}.otp-input{width:40px;height:50px;font-size:18px;}.method-row{grid-template-columns:1fr;}}
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;}.bg-orbs{display:none;}}
 </style>
@@ -636,7 +640,7 @@ html[data-theme="dark"] body .auth-panel .btn-social:active:not(:disabled) {
       <div class="safe-top"></div>
       <div class="login-wrap">
         <div class="brand-wrap">
-          <svg class="logo-mark" viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg" aria-label="CHIZEN logo"><defs><linearGradient id="cGradL" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffb45e"/><stop offset="19%" stop-color="#ff5b91"/><stop offset="42%" stop-color="#ff20c7"/><stop offset="64%" stop-color="#a22bff"/><stop offset="83%" stop-color="#394cff"/><stop offset="100%" stop-color="#00cfff"/></linearGradient><linearGradient id="cartGradL" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#ff37d4"/><stop offset="43%" stop-color="#a62bff"/><stop offset="74%" stop-color="#4558ff"/><stop offset="100%" stop-color="#00e5ff"/></linearGradient><linearGradient id="speedGradL" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#a11cff" stop-opacity="0"/><stop offset="35%" stop-color="#ff21c6"/><stop offset="100%" stop-color="#ff39c8"/></linearGradient><linearGradient id="shineL" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffffff" stop-opacity=".8"/><stop offset="40%" stop-color="#ffffff" stop-opacity=".08"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/></linearGradient><filter id="neonL" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><path d="M 293 34 C 281 55 267 61 247 52 C 221 40 196 35 168 37 C 89 39 35 91 35 157 C 35 224 91 269 168 269 C 216 269 257 255 285 232 L 270 218 C 243 237 208 246 171 245 C 112 244 65 211 65 157 C 65 103 108 66 169 65 C 207 64 238 78 257 98 L 281 98 L 281 34 Z" fill="url(#cGradL)" stroke="#ff78e5" stroke-width="1.5" stroke-linejoin="round"/><path d="M 293 34 C 281 55 267 61 247 52 C 221 40 196 35 168 37 C 89 39 35 91 35 157" fill="none" stroke="url(#shineL)" stroke-width="4" stroke-linecap="round"/><g filter="url(#neonL)" stroke-linecap="round"><path d="M 77 150 H 172" stroke="url(#speedGradL)" stroke-width="8"/><path d="M 77 169 H 190" stroke="url(#speedGradL)" stroke-width="8"/><path d="M 95 188 H 199" stroke="url(#speedGradL)" stroke-width="7"/></g><path d="M 157 111 H 174 C 184 111 190 116 194 126 L 222 185" fill="none" stroke="#ff8bea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" filter="url(#neonL)"/><path d="M 202 130 H 321 Q 331 130 326 141 L 307 178 Q 303 186 291 186 H 224 Q 215 186 211 176 L 194 136" fill="none" stroke="url(#cartGradL)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" filter="url(#neonL)"/><path d="M 216 149 H 312" stroke="url(#cartGradL)" stroke-width="10" stroke-linecap="round"/><path d="M 223 169 H 302" stroke="url(#cartGradL)" stroke-width="9" stroke-linecap="round"/><g filter="url(#neonL)"><circle cx="225" cy="211" r="11" fill="url(#cartGradL)" stroke="#e5a4ff" stroke-width="1.5"/><circle cx="291" cy="211" r="11" fill="url(#cartGradL)" stroke="#63dfff" stroke-width="1.5"/></g><path d="M 208 134 H 315" stroke="#ffffff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/><path d="M 170 269 C 216 269 257 255 285 232" fill="none" stroke="url(#cGradL)" stroke-width="5" stroke-linecap="round" filter="url(#neonL)"/></svg>
+          <img class="logo-mark" src="icons/icon-192.png" alt="CHIZEN" width="110" height="110">
           <div class="brand-name">CHIZEN</div>
         </div>
         <div class="auth-panel">

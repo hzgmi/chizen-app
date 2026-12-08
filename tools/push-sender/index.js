@@ -143,6 +143,16 @@ function isPushDisabled(user) {
   return !!(user && user.notif_prefs && user.notif_prefs.externalDisabled === true);
 }
 
+const OFFICIAL_ICON = 'https://hzgmi.github.io/chizen-app/icons/icon-192.png';
+const OFFICIAL_BADGE = 'https://hzgmi.github.io/chizen-app/icons/badge-96.png';
+
+// الأيقونة قد تكون إيموجي (مثل 👋) — لا تصلح كرابط؛ نستخدم الشعار الرسمي حينها
+function iconUrlOf(item) {
+  const v = String((item && item.icon) || '').trim();
+  if (/^(https?:)?\/\//i.test(v) || v.charAt(0) === '/' || v.indexOf('data:') === 0) return v;
+  return OFFICIAL_ICON;
+}
+
 function buildPayload(item) {
   const data = Object.assign({}, item.data || {});
   const deepLink = item.deepLink || data.deepLink || data.url || item.url || 'chizen.html';
@@ -152,7 +162,8 @@ function buildPayload(item) {
   const payload = {
     title: item.title || 'CHIZEN',
     body: item.body || item.text || '',
-    icon: item.icon || 'https://i.ibb.co/FkvCmDwy/logo.png',
+    icon: iconUrlOf(item),
+    badge: OFFICIAL_BADGE,
     data: data,
     requireInteraction: item.important === true
   };
@@ -212,7 +223,11 @@ async function deliverFcm(item, uid, token, important, attempts) {
       android: {
         priority: important ? 'high' : 'normal',
         ttl: Math.max(0, Number(item.ttl || 86400)) * 1000,
-        notification: { sound: 'default' }
+        notification: {
+          sound: 'default',
+          imageUrl: item.image || undefined,
+          color: '#a855f7'
+        }
       }
     });
     await item.ref.set({
