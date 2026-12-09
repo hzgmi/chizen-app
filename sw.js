@@ -1,7 +1,7 @@
 // Service Worker — CHIZEN (web)
 // Network-first للصفحات + كاش للصور والخطوط = سرعة على 3G/شبكات يمن نت + عمل جزئي بدون إنترنت.
 
-var CACHE = 'chizen-v6';
+var CACHE = 'chizen-v7';
 var OFFLINE_PAGE = 'chizen.html';
 var SDK = [
   'client/firebasejs/10.12.2/firebase-app-compat.js',
@@ -23,31 +23,35 @@ function putSafe(cache, request, response) {
   } catch (e) {}
 }
 
-function networkFirst(request, isPage) {
+function networkFirst(request, isPage, graceMs) {
   return caches.open(CACHE).then(function(cache) {
-    return new Promise(function(resolve) {
-      var settled = false;
-      var timer = setTimeout(function() {
-        if (settled) return;
-        settled = true;
-        cache.match(request).then(function(hit) {
-          resolve(hit || (isPage ? cache.match(OFFLINE_PAGE) : null) || new Response('', { status: 504 }));
-        });
-      }, 9000);
+    return cache.match(request).then(function(cached) {
+      return new Promise(function(resolve) {
+        var settled = false;
+        var wait = cached ? (graceMs || 1200) : 9000;
+        var timer = setTimeout(function() {
+          if (settled) return;
+          settled = true;
+          if (cached) { resolve(cached); return; }
+          cache.match(OFFLINE_PAGE).then(function(fallback) {
+            resolve(fallback || new Response('', { status: 504 }));
+          });
+        }, wait);
 
-      fetch(request).then(function(response) {
-        // نُخزّن النتيجة دائماً حتى لو تأخرت (مهم على 3G: أول تحميل بطيء ثم يصبح فورياً)
-        putSafe(cache, request, response);
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(response);
-      }).catch(function() {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        cache.match(request).then(function(hit) {
-          resolve(hit || (isPage ? cache.match(OFFLINE_PAGE) : null) || new Response('', { status: 504 }));
+        fetch(request).then(function(response) {
+          // نُخزّن النتيجة دائماً حتى لو تأخرت (مهم على 3G: أول تحميل بطيء ثم يصبح فورياً)
+          putSafe(cache, request, response);
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(response);
+        }).catch(function() {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cache.match(request).then(function(hit) {
+            resolve(hit || (isPage ? cache.match(OFFLINE_PAGE) : null) || new Response('', { status: 504 }));
+          });
         });
       });
     });
