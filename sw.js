@@ -24,10 +24,11 @@ function networkFirst(request, isPage) {
       }, 9000);
 
       fetch(request).then(function(response) {
+        // نُخزّن النتيجة دائماً حتى لو تأخرت (مهم على 3G: أول تحميل بطيء ثم يصبح فورياً)
+        putSafe(cache, request, response);
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        putSafe(cache, request, response);
         resolve(response);
       }).catch(function() {
         if (settled) return;
