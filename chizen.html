@@ -541,7 +541,11 @@ window.addEventListener("error", function(e) {
 <title>CHIZEN</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="dns-prefetch" href="https://firestore.googleapis.com">
+<link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script>
 // ═══ تُنفَّذ بعد تعريف APP (كانت تُنفَّذ قبله فتفشل كل الدوال أدناه) ═══
 document.addEventListener('DOMContentLoaded', function() {
@@ -8489,7 +8493,16 @@ html:not([data-theme="light"]) .tvl-form select option {
 }
 </style>
 
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<style id="chz-fa-min">
+/* بديل محلي خفيف لأيقونات Font Awesome المستخدمة فقط (نجوم التقييم وعلامة الصح)
+   حتى لا يعتمد التطبيق على شبكة خارجية قد تكون محجوبة أو بطيئة على 3G/يمن نت */
+.fas,.far,.fab,.fa{font-style:normal;font-family:inherit;display:inline-block;line-height:1;-webkit-font-smoothing:antialiased}
+.fa-star:before{content:"\2605"}
+.fa-star-half-alt:before,.fa-star-half:before{content:"\2B50"}
+.fa-check-circle:before{content:"\2714"}
+.fa-times:before{content:"\2715"}
+.fa-user:before{content:"\1F464"}
+</style>
 
 <style id="pay-tabs-css">
 .pay-tabs{display:flex;gap:0;background:#f1f1f1;border-radius:14px;padding:4px;margin:12px 0;overflow:hidden}
@@ -9924,10 +9937,11 @@ html:not([data-theme="light"]) .tvl-form select option {
 <div class="modal" id="modal" onclick="if(event.target===this)APP.closeModal()"><div class="ms"><div class="mh"></div><div class="mt2" id="modal-t"></div><div id="modal-c"></div></div></div>
 <div class="dlg" id="dlg" onclick="if(event.target===this)APP.closeDlg()"><div class="dlb" id="dlb"></div></div>
 <div class="toast" id="toast"></div>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="client/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="client/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="client/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="client/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="client/firebasejs/10.12.2/firebase-functions-compat.js"></script>
 <style id="chz-cats-v13-css">
 
 /* v13 categories grid 4x2 */
@@ -11272,6 +11286,14 @@ if (window.FIREBASE_CONFIG && !firebase.apps.length) {
   try {
     firebase.initializeApp(window.FIREBASE_CONFIG);
     window.db = firebase.firestore();
+    // شبكات 3G/يمن نت والبروكسيات قد تحجب البث المباشر (WebChannel) —
+    // الاكتشاف التلقائي يتحول تلقائياً إلى Long-Polling فتبقى البيانات تصل.
+    try {
+      window.db.settings({
+        experimentalAutoDetectLongPolling: true,
+        ignoreUndefinedProperties: true
+      });
+    } catch (e2) {}
     console.log('[FIREBASE] Initialized early');
   } catch(e) {
     console.error('[FIREBASE] Init error:', e.message);
@@ -27989,7 +28011,8 @@ mark(card.getAttribute('data-id'));
 })();
 </script>
 
-<script src="client/offline-gate.js?v=2"></script>
+<script src="client/offline-gate.js?v=3"></script>
+<script src="client/net-guard.js?v=1"></script>
 <script src="client/app-back.js?v=1"></script>
 <style id="chz-img-veil-css">
   /* غلاف تحميل الصور: كلمة CHIZEN متموجة بلون الثيم حتى تكتمل الصورة ثم تظهر مرة واحدة */

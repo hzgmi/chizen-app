@@ -96,8 +96,10 @@
 <title>CHIZEN — تسجيل الدخول</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
 <link rel="dns-prefetch" href="https://firestore.googleapis.com">
+<link rel="dns-prefetch" href="https://identitytoolkit.googleapis.com">
 <script>
 (function(){
   function setAppHeight(){ document.documentElement.style.setProperty('--app-height', window.innerHeight + 'px'); }
@@ -110,7 +112,7 @@
   });
 })();
 </script>
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   :root{--bg:#02051b;--bg-mid:#040b31;--bg-deep:#00010a;--pink:#ff27c9;--purple:#8d24ff;--blue:#075cff;--cyan:#00dfff;--orange:#ff8b45;--white:#f8f9ff;--muted:#b8c5ee;--muted-2:#6b7ba8;--error:#ff4d6d;--success:#00d4a0;--whatsapp:#25D366;--border:rgba(120,150,255,0.16);--card-bg:rgba(7,23,71,0.55);--glass:rgba(7,23,71,0.45);--shadow-lg:0 24px 60px -12px rgba(0,0,0,0.75);}
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
@@ -814,9 +816,9 @@ html[data-theme="dark"] body .auth-panel .btn-social:active:not(:disabled) {
 </div>
 <div class="toast" id="toast"></div>
 <div class="load-overlay" id="load-overlay"><div class="load-box"><div class="spinner-lg"></div><div class="load-text" id="load-text">جاري المعالجة...</div></div></div>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
+<script src="firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+<script src="firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
+<script src="firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <script src="firebase-config.js" defer></script>
 <script src="firebase-service.js?v=2" defer></script>
 <script>
@@ -873,9 +875,9 @@ var AUTH = {
   _injectFirebase: function() {
     if (window.__chzFbInject) return window.__chzFbInject;
     var urls = [
-      'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
-      'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
-      'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js',
+      'firebasejs/10.12.2/firebase-app-compat.js',
+      'firebasejs/10.12.2/firebase-auth-compat.js',
+      'firebasejs/10.12.2/firebase-firestore-compat.js',
       'firebase-config.js',
       'firebase-service.js?v=2&retry=1'
     ];
@@ -1336,7 +1338,8 @@ function __chzGuestEnter() {
   window.location.href = '../chizen.html';
 }
 </script>
-<script src="offline-gate.js?v=2" data-store="0"></script>
+<script src="offline-gate.js?v=3" data-store="0"></script>
+<script src="net-guard.js?v=1"></script>
 <script src="app-back.js?v=1"></script>
 </body>
 </html>

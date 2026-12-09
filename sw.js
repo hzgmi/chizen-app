@@ -1,8 +1,20 @@
 // Service Worker — CHIZEN (web)
 // Network-first للصفحات + كاش للصور والخطوط = سرعة على 3G/شبكات يمن نت + عمل جزئي بدون إنترنت.
 
-var CACHE = 'chizen-v5';
+var CACHE = 'chizen-v6';
 var OFFLINE_PAGE = 'chizen.html';
+var SDK = [
+  'client/firebasejs/10.12.2/firebase-app-compat.js',
+  'client/firebasejs/10.12.2/firebase-auth-compat.js',
+  'client/firebasejs/10.12.2/firebase-firestore-compat.js',
+  'client/firebasejs/10.12.2/firebase-storage-compat.js',
+  'client/firebasejs/10.12.2/firebase-functions-compat.js',
+  'firebasejs/10.12.2/firebase-app-compat.js',
+  'firebasejs/10.12.2/firebase-auth-compat.js',
+  'firebasejs/10.12.2/firebase-firestore-compat.js',
+  'firebasejs/10.12.2/firebase-storage-compat.js',
+  'firebasejs/10.12.2/firebase-functions-compat.js'
+];
 
 function putSafe(cache, request, response) {
   try {
@@ -61,7 +73,7 @@ self.addEventListener('install', function(event) {
       return Promise.all([
         cache.add(OFFLINE_PAGE).catch(function() {}),
         cache.add('icons/icon-192.png?v=20261208').catch(function() {})
-      ]);
+      ].concat(SDK.map(function(u) { return cache.add(u).catch(function() {}); })));
     }).then(function() { return self.skipWaiting(); })
   );
 });
@@ -81,11 +93,11 @@ self.addEventListener('fetch', function(event) {
   var url;
   try { url = new URL(req.url); } catch (e) { return; }
 
-  // لا نتدخل في طلبات Firebase/Firestore أو أي API
-  if (/(googleapis\.com|firebaseio\.com|cloudfunctions\.net)$/.test(url.hostname)) return;
+  // لا نتدخل في طلبات Firebase/Firestore أو أي API (نتركها للشبكة مباشرة)
+  if (/(firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|firebaseio\.com|cloudfunctions\.net)$/.test(url.hostname)) return;
 
   if (url.origin !== location.origin) {
-    // صور المنتجات والخطوط الخارجية: من الكاش فوراً ثم تحديث بالخلفية
+    // صور المنتجات (بما فيها Firebase Storage) والخطوط الخارجية: من الكاش فوراً ثم تحديث بالخلفية
     if (req.destination === 'image' || req.destination === 'font' ||
         /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
       event.respondWith(cacheFirst(req));
@@ -98,6 +110,12 @@ self.addEventListener('fetch', function(event) {
     return;
   }
   if (req.destination === 'image') {
+    event.respondWith(cacheFirst(req));
+    return;
+  }
+  // ملفات التطبيق الثابتة (JS/CSS/الخطوط): من الكاش مباشرة = فتح فوري حتى على 3G
+  if (req.destination === 'script' || req.destination === 'style' || req.destination === 'font' ||
+      /\.(?:js|css|woff2?|ttf|otf|eot)$/.test(url.pathname)) {
     event.respondWith(cacheFirst(req));
     return;
   }

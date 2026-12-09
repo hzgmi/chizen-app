@@ -221,11 +221,16 @@
   try {
     if (!window.firebase || !firebase.functions) {
       await new Promise(function (resolve, reject) {
-        var s = document.createElement('script');
-        s.src = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions-compat.js';
-        s.onload = resolve;
-        s.onerror = reject;
-        document.head.appendChild(s);
+        var paths = ['firebasejs/10.12.2/firebase-functions-compat.js', 'client/firebasejs/10.12.2/firebase-functions-compat.js'];
+        function attempt(i) {
+          if (i >= paths.length) { reject(new Error('functions sdk unavailable')); return; }
+          var s = document.createElement('script');
+          s.src = paths[i];
+          s.onload = resolve;
+          s.onerror = function () { try { s.parentNode.removeChild(s); } catch (e) {} attempt(i + 1); };
+          document.head.appendChild(s);
+        }
+        attempt(0);
       });
     }
     var callable = firebase.functions().httpsCallable('chatAI');

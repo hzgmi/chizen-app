@@ -23,15 +23,32 @@
     function probe() {
       return new Promise(function (resolve) {
         var done = false;
+        var failed = 0;
+        // نجرّب عدة نقاط (بعض الشبكات تحجب gstatic أو Google Fonts فقط)
+        var urls = [
+          'https://firestore.googleapis.com/',
+          'https://identitytoolkit.googleapis.com/',
+          'https://www.gstatic.com/generate_204',
+          'https://fonts.gstatic.com/favicon.ico'
+        ];
         var timer = setTimeout(function () {
           if (done) return; done = true; resolve(false);
-        }, 6000);
+        }, 7000);
         function finish(v) { if (done) return; done = true; clearTimeout(timer); resolve(v); }
-        try {
-          fetch('https://www.gstatic.com/generate_204?z=' + Date.now(), {
-            mode: 'no-cors', cache: 'no-store', credentials: 'omit'
-          }).then(function () { finish(true); }, function () { finish(false); });
-        } catch (e) { finish(false); }
+        function ping(u) {
+          try {
+            fetch(u + (u.indexOf('?') > -1 ? '&' : '?') + 'z=' + Date.now(), {
+              mode: 'no-cors', cache: 'no-store', credentials: 'omit'
+            }).then(function () { finish(true); }, function () {
+              failed++;
+              if (failed >= urls.length) finish(false);
+            });
+          } catch (e) {
+            failed++;
+            if (failed >= urls.length) finish(false);
+          }
+        }
+        for (var i = 0; i < urls.length; i++) ping(urls[i]);
       });
     }
 
@@ -160,7 +177,18 @@
       setTimeout(function () {
         if (!isFirst() || document.getElementById('chz-offline-gate')) return;
         probe().then(function (ok) {
-          if (!ok && isFirst()) { show(); return; }
+          if (!ok) {
+            // لا نُظهر الشاشة من أول فشل: بعض الشبكات تتأخر في أول طلب
+            setTimeout(function () {
+              if (!isFirst()) return;
+              if (window.APP && APP.products && APP.products.length) { markReady(); return; }
+              probe().then(function (ok2) {
+                if (ok2) { if (isStore) markReady(); return; }
+                if (isFirst()) show();
+              });
+            }, 2500);
+            return;
+          }
           // متصل فعلاً: نعتبر أول تشغيل مكتملاً بعد أن تصل بيانات المتجر (حتى يعمل لاحقاً بدون إنترنت)
           if (isStore && ok) {
             setTimeout(function () {

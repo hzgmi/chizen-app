@@ -68,12 +68,18 @@ function copyIfMissingFromRoot(rel) {
 rimraf(www);
 copyDir(path.join(root, 'client'), www);
 fs.copyFileSync(path.join(root, 'chizen.html'), path.join(www, 'chizen.html'));
+// الخدمة الأساسية للتطبيق هي النسخة الجذرية (تحتوي على مستمعات Firestore الحقيقية)
+if (fs.existsSync(path.join(root, 'firebase-service.js'))) {
+  fs.copyFileSync(path.join(root, 'firebase-service.js'), path.join(www, 'firebase-service.js'));
+}
 if (fs.existsSync(path.join(root, 'sw.js'))) {
   fs.copyFileSync(path.join(root, 'sw.js'), path.join(www, 'sw.js'));
 }
 
 // 4. bring in root-level files the store references (booking css/js, reviews, ...)
 for (const rel of localRefs(fs.readFileSync(path.join(root, 'chizen.html'), 'utf8'))) {
+  // client/* موجودة أصلاً في جذر الحزمة بعد النسخ، وstep 6 يعيد كتابة المسارات
+  if (rel.indexOf('client/') === 0) continue;
   copyIfMissingFromRoot(rel);
 }
 

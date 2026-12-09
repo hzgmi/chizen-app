@@ -25,6 +25,10 @@ window.FB = {
       this.app = (!firebase.apps.length) ? firebase.initializeApp(window.FIREBASE_CONFIG) : firebase.app();
       this.auth = firebase.auth();
       this.db = firebase.firestore();
+      // شبكات يمن نت/3G/البروكسيات: التحوّل التلقائي إلى Long-Polling عند حجب البث
+      try {
+        this.db.settings({ experimentalAutoDetectLongPolling: true, ignoreUndefinedProperties: true });
+      } catch (e0) {}
 
       // ═══ الأهم: ready = true فوراً قبل أي await ═══
       this.ready = true;
