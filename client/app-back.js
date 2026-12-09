@@ -67,7 +67,9 @@
 
   function clickClose(el) {
     var sel = 'button[onclick*="close"],button[onclick*="hide"],button[onclick*="Close"],' +
-              '[data-close],.chat-close,.cm-modal-btn,.close-btn,.pin-setup-close,.success-btn';
+              'button[onclick*="remove"],[data-close],[id*="close"],[class*="close"],' +
+              '.chat-close,.cm-modal-btn,.close-btn,.pin-setup-close,.success-btn,' +
+              '[aria-label*="close" i],[aria-label*="إغلاق"]';
     var btn = null;
     try { btn = el.querySelector(sel); } catch (e) {}
     if (btn) { try { btn.click(); return true; } catch (e) {} }
