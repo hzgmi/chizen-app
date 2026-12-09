@@ -343,7 +343,7 @@ async function sendMessage() {
     const select = document.getElementById('chat-slot-order');
     try {
       if (!window.firebase || !firebase.auth) { select.innerHTML = '<option value="">غير متاح</option>'; return; }
-      const uid = firebase.auth().currentUser?.uid;
+      const uid = (firebase.auth().currentUser || {}).uid;
       if (!uid) { select.innerHTML = `<option value="">${t().loginFirst}</option>`; return; }
       const snap = await firebase.firestore().collection('orders').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(5).get();
       if (snap.empty) { select.innerHTML = `<option value="">${t().errorNoOrder}</option>`; return; }
@@ -391,7 +391,7 @@ async function sendMessage() {
 
     // 2. تحقق من حساب المستخدم في Firestore
     try {
-      const uid = firebase.auth()?.currentUser?.uid;
+      const uid = ((firebase.auth() || {}).currentUser || {}).uid;
       if (uid) {
         const userDoc = await firebase.firestore().collection('users').doc(uid).get();
         if (userDoc.exists && userDoc.data().welcomeCoupon) {
@@ -415,7 +415,7 @@ async function sendMessage() {
       try { localStorage.setItem('chizen_welcome_coupon', code); } catch(e) {}
 
       try {
-        const cu = firebase.auth()?.currentUser;
+        const cu = (firebase.auth() || {}).currentUser;
         const uid = cu && !cu.isAnonymous ? cu.uid : null;
         if (uid) {
           await firebase.firestore().collection('users').doc(uid).set({

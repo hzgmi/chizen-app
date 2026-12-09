@@ -6,7 +6,7 @@
     try {
       var params = new URLSearchParams(location.search);
       // إذا طلب المستخدم الدخول صراحة → ابق في صفحة الدخول
-      if (params.get("login") === "1") return;
+      if (params.get("login") === "1" || params.has("login")) return;
       // وإلا → الرئيسية (guest mode تلقائياً من v300)
       window.location.replace("../chizen.html");
     } catch(e){}
@@ -104,7 +104,7 @@
   setAppHeight();
   window.addEventListener('resize', setAppHeight);
   window.addEventListener('orientationchange', function(){ setTimeout(setAppHeight, 100); });
-  try { history.replaceState(null, '', location.pathname + '?login'); } catch(e) {}
+  try { history.replaceState(null, '', location.pathname + '?login=1'); } catch(e) {}
   window.addEventListener('popstate', function() {
     try { history.pushState(null, '', location.pathname); } catch(err) {}
   });
@@ -814,11 +814,11 @@ html[data-theme="dark"] body .auth-panel .btn-social:active:not(:disabled) {
 </div>
 <div class="toast" id="toast"></div>
 <div class="load-overlay" id="load-overlay"><div class="load-box"><div class="spinner-lg"></div><div class="load-text" id="load-text">جاري المعالجة...</div></div></div>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js"></script>
-<script src="firebase-service.js?v=2"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
+<script src="firebase-config.js" defer></script>
+<script src="firebase-service.js?v=2" defer></script>
 <script>
 var COUNTRIES = [{ code:'+967', flag:'🇾🇪', name:'اليمن', len:9 },{ code:'+966', flag:'🇸🇦', name:'السعودية', len:9 },{ code:'+971', flag:'🇦🇪', name:'الإمارات', len:9 },{ code:'+965', flag:'🇰🇼', name:'الكويت', len:8 },{ code:'+974', flag:'🇶🇦', name:'قطر', len:8 },{ code:'+973', flag:'🇧🇭', name:'البحرين', len:8 },{ code:'+968', flag:'🇴🇲', name:'عُمان', len:8 },{ code:'+962', flag:'🇯🇴', name:'الأردن', len:9 },{ code:'+20',  flag:'🇪🇬', name:'مصر', len:10 },{ code:'+964', flag:'🇮🇶', name:'العراق', len:10 },{ code:'+963', flag:'🇸🇾', name:'سوريا', len:9 },{ code:'+961', flag:'🇱🇧', name:'لبنان', len:8 },{ code:'+970', flag:'🇵🇸', name:'فلسطين', len:9 },{ code:'+212', flag:'🇲🇦', name:'المغرب', len:9 },{ code:'+213', flag:'🇩🇿', name:'الجزائر', len:9 },{ code:'+216', flag:'🇹🇳', name:'تونس', len:8 }];
 function withTimeout(promise, ms, fallback) { return Promise.race([ promise, new Promise(function(resolve){ setTimeout(function(){ resolve(fallback !== undefined ? fallback : null); }, ms); }) ]); }
@@ -849,7 +849,7 @@ var AUTH = {
       }
     }, 5000);
     this._fbReady = !!(window.FB && window.FB.ready);
-    if (!this._fbReady) { this.waitForFB(3000).then(function(ready){ self._fbReady = ready; if (ready) self.afterFBReady(); }); }
+    if (!this._fbReady) { this.waitForFB(15000).then(function(ready){ self._fbReady = ready; if (ready) self.afterFBReady(); }); }
     else { this.afterFBReady(); }
   },
   afterFBReady: function() {
@@ -858,8 +858,7 @@ var AUTH = {
       try {
         var redirectUser = await FB.handleGoogleRedirect();
         if (redirectUser) {
-          var existing = await FB.getUserProfile();
-          if (!existing) { await FB.saveUserProfile({ name: redirectUser.displayName || 'مستخدم', email: redirectUser.email || '', phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+          try { await self._ensureProfile(redirectUser); } catch(e) {}
           self.redirect(); return true;
         }
       } catch(e) { console.warn('Redirect check failed:', e); }
@@ -870,6 +869,29 @@ var AUTH = {
     });
   },
   waitForFB: function(timeout) { return new Promise(function(resolve) { var start = Date.now(); (function check() { if (window.FB && window.FB.ready) return resolve(true); if (Date.now() - start > timeout) return resolve(false); setTimeout(check, 100); })(); }); },
+  // إعادة تحميل Firebase عند فشل التحميل الأول (شبكات يمن نت/3G المتقطعة)
+  _injectFirebase: function() {
+    if (window.__chzFbInject) return window.__chzFbInject;
+    var urls = [
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js',
+      'firebase-config.js',
+      'firebase-service.js?v=2&retry=1'
+    ];
+    window.__chzFbInject = urls.reduce(function(p, u) {
+      return p.then(function() {
+        return new Promise(function(res) {
+          var s = document.createElement('script');
+          s.src = u;
+          s.onload = res;
+          s.onerror = res;
+          (document.head || document.documentElement).appendChild(s);
+        });
+      });
+    }, Promise.resolve());
+    return window.__chzFbInject;
+  },
   showScreen: function(id) {
     var s = document.querySelectorAll('.screen'); for (var i = 0; i < s.length; i++) s[i].classList.remove('active');
     var t = document.getElementById('screen-' + id); if (t) { t.classList.add('active'); t.scrollTop = 0; }
@@ -1085,8 +1107,19 @@ var AUTH = {
     if (!window.FB || !FB.auth ||
         typeof FB.auth.signInWithRedirect !== 'function' ||
         typeof FB.auth.signInWithPopup !== 'function') {
-      this.showErr('login-err', 'خدمة تسجيل الدخول غير متاحة حالياً؛ أعد المحاولة');
-      return;
+      // الشبكات البطيئة (3G/يمن نت): ننتظر تحميل Firebase بدل إظهار خطأ فوري
+      this.showOverlay('جاري تجهيز تسجيل الدخول...');
+      var ready = false;
+      try { ready = await this.waitForFB(20000); } catch(e) {}
+      if (!ready || !window.FB || !FB.auth) {
+        // محاولة ثانية: إعادة تحميل ملفات Firebase إن فشلت أول مرة
+        try { await this._injectFirebase(); ready = await this.waitForFB(15000); } catch(e) {}
+      }
+      this.hideOverlay();
+      if (!ready || !window.FB || !FB.auth || typeof FB.auth.signInWithPopup !== 'function') {
+        this.showErr('login-err', 'تعذّر تحميل خدمة Google — تحقق من الإنترنت ثم أعد المحاولة');
+        return;
+      }
     }
     /* تم إزالة فحص _fbReady — Firebase جاهز دائماً */
     this._setBusy(true); this.setLoading('btn-google', true);
@@ -1107,8 +1140,7 @@ var AUTH = {
         throw popupErr;
       }
       if (result.user) {
-        var existing = await withTimeout(FB.getUserProfile(), 5000, null);
-        if (!existing) { await withTimeout(FB.saveUserProfile({ name: result.user.displayName || 'مستخدم', email: result.user.email, phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null); }
+        try { await this._ensureProfile(result.user); } catch(e) {}
         this.redirect();
       } else { this.setLoading('btn-google', false); this._setBusy(false); }
     } catch (e) {
@@ -1127,44 +1159,94 @@ var AUTH = {
   _nativePlugin: function(name) {
     try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; } catch(e) { return null; }
   },
-  _waitFirebaseAuth: async function() {
-    for (var i = 0; i < 100; i++) {
+  _sleep: function(ms) { return new Promise(function(r){ setTimeout(r, ms); }); },
+  _waitFirebaseAuth: async function(ms) {
+    var max = ms || 20000;
+    for (var i = 0; i < max / 100; i++) {
       if (window.FB && FB.auth) return FB.auth;
-      await new Promise(function(r){ setTimeout(r, 100); });
+      await this._sleep(100);
     }
     throw new Error('auth-not-ready');
   },
-  googleLoginNative: async function() {
-    var FA = this._nativePlugin('FirebaseAuthentication');
-    if (!FA || typeof FA.signInWithGoogle !== 'function') {
-      this.showErr('login-err', 'تسجيل Google غير متاح على هذا الجهاز');
-      return;
+  _waitNativePlugin: async function(name, ms) {
+    var max = ms || 10000;
+    for (var i = 0; i < max / 150; i++) {
+      var p = this._nativePlugin(name);
+      if (p) return p;
+      await this._sleep(150);
     }
+    return null;
+  },
+  // إنشاء ملف العميل مرة واحدة فقط: لا يمسح الاسم/النقاط لو كانت الشبكة بطيئة
+  _ensureProfile: async function(user) {
+    try {
+      if (!window.FB || !FB.db) return;
+      // على أندرويد 8 قد يتأخر currentUser عن نتيجة تسجيل الدخول
+      if (user && !FB.currentUser) { try { FB.currentUser = user; } catch(e){} }
+      var start = Date.now();
+      while (!FB.currentUser && Date.now() - start < 12000) { await this._sleep(120); }
+      if (!FB.currentUser || !FB.currentUser.uid) return;
+      var exists = null, checked = false;
+      try {
+        var doc = await withTimeout(FB.db.collection('users').doc(FB.currentUser.uid).get(), 15000, null);
+        if (doc) { checked = true; exists = !!doc.exists; }
+      } catch(e) {}
+      // فشل جلب الملف (شبكة بطيئة): لا نكتب شيئاً حتى لا نستبدل بيانات العميل
+      if (!checked || exists) return;
+      await withTimeout(FB.saveUserProfile({
+        name: (user && user.displayName) || 'مستخدم',
+        email: (user && user.email) || FB.currentUser.email || '',
+        phone: (user && user.phoneNumber) || '',
+        loyaltyPoints: 240,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      }), 15000, null);
+    } catch(e) {}
+  },
+  googleLoginNative: async function() {
+    if (this._busy) return;
     this._setBusy(true); this.setLoading('btn-google', true);
     try {
-      // نافذة اختيار حساب Google الأصلية داخل التطبيق (بدون متصفح خارجي)
-      var res = await withTimeout(FA.signInWithGoogle({ useCredentialManager: false }), 120000, null);
-      if (!res) throw new Error('timeout');
+      // انتظر تحميل مكوّن Google الأصلي (أول تشغيل على أندرويد 8 يكون أبطأ)
+      var FA = await this._waitNativePlugin('FirebaseAuthentication', 12000);
+      if (!FA || typeof FA.signInWithGoogle !== 'function') throw new Error('plugin-not-ready');
+      var res = null, lastErr = null;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          // نافذة اختيار حساب Google الأصلية داخل التطبيق (بدون متصفح خارجي)
+          res = await withTimeout(FA.signInWithGoogle({ useCredentialManager: false }), 120000, null);
+          if (!res) throw new Error('timeout');
+          break;
+        } catch(err) {
+          lastErr = err;
+          var ec = String((err && (err.code || err.message)) || '');
+          if (/cancel|12501|popup-closed/i.test(ec)) throw err;
+          if (attempt === 0) { await this._sleep(900); continue; }
+          throw err;
+        }
+      }
+      if (!res) throw (lastErr || new Error('timeout'));
       var idToken = res.credential && (res.credential.idToken || res.credential.id_token);
       if (!idToken) throw new Error('no-id-token');
-      var auth = await this._waitFirebaseAuth();
+      var auth;
+      try { auth = await this._waitFirebaseAuth(20000); }
+      catch(e) { await this._injectFirebase(); auth = await this._waitFirebaseAuth(15000); }
       var cred = firebase.auth.GoogleAuthProvider.credential(idToken);
-      var result = await withTimeout(auth.signInWithCredential(cred), 30000, null);
+      var result = await withTimeout(auth.signInWithCredential(cred), 40000, null);
       if (!result) throw new Error('timeout');
       var user = result.user || res.user || null;
-      var existing = await withTimeout(FB.getUserProfile(), 5000, null);
-      if (!existing && user) {
-        await withTimeout(FB.saveUserProfile({ name: user.displayName || 'مستخدم', email: user.email || '', phone: '', loyaltyPoints: 240, createdAt: firebase.firestore.FieldValue.serverTimestamp() }), 8000, null);
-      }
+      if (user && window.FB && !FB.currentUser) { try { FB.currentUser = user; } catch(e){} }
+      await this._ensureProfile(user);
       this.setLoading('btn-google', false);
       this.redirect();
     } catch (e) {
       this.setLoading('btn-google', false); this._setBusy(false); this.hideOverlay();
       var code = String((e && (e.code || e.message)) || '');
       if (/cancel|12501|popup-closed/i.test(code)) return;
-      var msg = 'تعذّر الدخول بـ Google';
-      if (/network|offline/i.test(code)) msg = 'تحقق من الإنترنت';
-      else if (/12500|12502|DEVELOPER_ERROR|\b10\b/i.test(code)) msg = 'إعداد Google غير مكتمل — ثبّت أحدث نسخة';
+      var msg = 'تعذّر الدخول بـ Google — أعد المحاولة';
+      if (/plugin-not-ready/i.test(code)) msg = 'مكوّن Google غير جاهز — أعد فتح التطبيق ثم حاول';
+      else if (/no-id-token|12500|12502|DEVELOPER_ERROR|\b10\b/i.test(code)) msg = 'حدّث تطبيق «خدمات Google Play» ثم أعد المحاولة';
+      else if (/timeout/i.test(code)) msg = 'انتهت المهلة — تحقق من الإنترنت وأعد المحاولة';
+      else if (/network|offline/i.test(code)) msg = 'تحقق من الإنترنت';
       try { console.warn('[google-native]', e); } catch(_) {}
       this.showErr('login-err', msg);
     }

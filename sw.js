@@ -1,32 +1,106 @@
 // Service Worker — CHIZEN (web)
-// Stops 404 on registration and enables network-first fetch + web push.
+// Network-first للصفحات + كاش للصور والخطوط = سرعة على 3G/شبكات يمن نت + عمل جزئي بدون إنترنت.
+
+var CACHE = 'chizen-v4';
+var OFFLINE_PAGE = 'chizen.html';
+
+function putSafe(cache, request, response) {
+  try {
+    if (!response) return;
+    if (response.status === 0 || response.ok) cache.put(request, response.clone());
+  } catch (e) {}
+}
+
+function networkFirst(request, isPage) {
+  return caches.open(CACHE).then(function(cache) {
+    return new Promise(function(resolve) {
+      var settled = false;
+      var timer = setTimeout(function() {
+        if (settled) return;
+        settled = true;
+        cache.match(request).then(function(hit) {
+          resolve(hit || (isPage ? cache.match(OFFLINE_PAGE) : null) || new Response('', { status: 504 }));
+        });
+      }, 9000);
+
+      fetch(request).then(function(response) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        putSafe(cache, request, response);
+        resolve(response);
+      }).catch(function() {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        cache.match(request).then(function(hit) {
+          resolve(hit || (isPage ? cache.match(OFFLINE_PAGE) : null) || new Response('', { status: 504 }));
+        });
+      });
+    });
+  });
+}
+
+function cacheFirst(request) {
+  return caches.open(CACHE).then(function(cache) {
+    return cache.match(request).then(function(hit) {
+      var network = fetch(request).then(function(response) {
+        putSafe(cache, request, response);
+        return response;
+      }).catch(function() { return hit || new Response('', { status: 504 }); });
+      return hit || network;
+    });
+  });
+}
 
 self.addEventListener('install', function(event) {
-  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE).then(function(cache) {
+      // نكاش الصفحة الرئيسية إن وُجدت (تختلف المسارات بين الويب والتطبيق)
+      return Promise.all([
+        cache.add(OFFLINE_PAGE).catch(function() {}),
+        cache.add('icons/icon-192.png?v=20261208').catch(function() {})
+      ]);
+    }).then(function() { return self.skipWaiting(); })
+  );
 });
 
 self.addEventListener('activate', function(event) {
   event.waitUntil(
-    caches.keys().then(function(cacheNames) {
-      return Promise.all(
-        cacheNames.map(function(cacheName) {
-          return caches.delete(cacheName);
-        })
-      );
-    }).then(function() {
-      return self.clients.claim();
-    })
+    caches.keys().then(function(names) {
+      return Promise.all(names.filter(function(n){ return n !== CACHE; }).map(function(n){ return caches.delete(n); }));
+    }).then(function() { return self.clients.claim(); })
   );
 });
 
-// Network-first: never serve stale HTML/JS; fall back to cache only on network failure.
 self.addEventListener('fetch', function(event) {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    fetch(event.request).catch(function() {
-      return caches.match(event.request);
-    })
-  );
+  var req = event.request;
+  if (req.method !== 'GET') return;
+
+  var url;
+  try { url = new URL(req.url); } catch (e) { return; }
+
+  // لا نتدخل في طلبات Firebase/Firestore أو أي API
+  if (/(googleapis\.com|firebaseio\.com|cloudfunctions\.net)$/.test(url.hostname)) return;
+
+  if (url.origin !== location.origin) {
+    // صور المنتجات والخطوط الخارجية: من الكاش فوراً ثم تحديث بالخلفية
+    if (req.destination === 'image' || req.destination === 'font' ||
+        /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+      event.respondWith(cacheFirst(req));
+    }
+    return;
+  }
+
+  if (req.mode === 'navigate' || req.destination === 'document') {
+    event.respondWith(networkFirst(req, true));
+    return;
+  }
+  if (req.destination === 'image') {
+    event.respondWith(cacheFirst(req));
+    return;
+  }
+  event.respondWith(networkFirst(req, false));
 });
 
 // Web Push handlers

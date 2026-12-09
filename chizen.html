@@ -12,6 +12,47 @@ window.addEventListener("error", function(e) {
   }
 }, true);
 </script>
+<script id="chz-device-mode-v1">
+(function(){
+  try {
+    var nav = navigator || {};
+    var ua = nav.userAgent || '';
+    var cores = nav.hardwareConcurrency || 4;
+    var mem = nav.deviceMemory || 4;
+    var chromeV = parseInt((ua.match(/Chrome\/(\d+)/) || [])[1] || '0', 10);
+    var androidV = parseInt((ua.match(/Android\s+(\d+)/) || [])[1] || '0', 10);
+    var oldAndroid = androidV > 0 && androidV <= 9;
+    var oldWebView = chromeV > 0 && chromeV < 90;
+    var reduced = false;
+    try { reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e){}
+    // أجهزة ضعيفة / أندرويد 8-9 / WebView قديم: نخفف المؤثرات الثقيلة ونبطئ حلقات الفحص
+    var lite = reduced || cores <= 4 || mem <= 3 || oldAndroid || oldWebView;
+    if (lite) document.documentElement.classList.add('chz-lite');
+    var st = document.createElement('style');
+    st.id = 'chz-lite-css';
+    st.textContent =
+      '.chz-lite *,.chz-lite *::before,.chz-lite *::after{' +
+        'backdrop-filter:none!important;-webkit-backdrop-filter:none!important;' +
+      '}' +
+      '.chz-lite .chz-veil-word span{animation-duration:1.9s!important;}' +
+      '.chz-lite .v326-text,.chz-lite .v329-silver-text{animation-duration:4s!important;}';
+    (document.head || document.documentElement).appendChild(st);
+    // تقليل استهلاك المعالج: أي حلقة فحص أسرع من 1200ms تصبح 1200ms وتتوقف أثناء إخفاء التطبيق
+    if (lite) {
+      var orig = window.setInterval;
+      window.setInterval = function(fn, ms){
+        var rest = Array.prototype.slice.call(arguments, 2);
+        var d = (typeof ms === 'number' && ms > 0 && ms < 1200) ? 1200 : ms;
+        var wrapped = function(){
+          if (document.hidden) return;
+          return fn.apply(this, arguments);
+        };
+        return orig.apply(window, [wrapped, d].concat(rest));
+      };
+    }
+  } catch(e) {}
+})();
+</script>
 <!-- force-rebuild-1794005757 -->
 <!-- v335-critical-light: LIGHT theme is the app default, always -->
 <meta name="color-scheme" content="light only">
@@ -2139,8 +2180,7 @@ body, #app, .screen { background: var(--bg-main) !important; color: var(--text-m
     .chz-sep { margin: 0 14px; }
   }
 
-  /* ═══ Fonts ═══ */
-  @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@700;900&family=Tajawal:wght@400;500;700;800;900&display=swap');
+  /* ═══ Fonts (تُحمّل مرة واحدة من رأس الصفحة) ═══ */
 </style>
 
 
@@ -6431,7 +6471,7 @@ html[data-theme="light"] {
   var timer = setInterval(function(){
     checked++;
     if (checked > 20) { clearInterval(timer); return; }
-    if (!window.firebase || !firebase.auth) return;
+    if (!window.firebase || !firebase.auth || !firebase.apps || !firebase.apps.length) return;
     var u = firebase.auth().currentUser;
     if (u) {
       document.documentElement.classList.add('chz-auth-ok');
@@ -11181,7 +11221,7 @@ body #sc-home .chz-badge { position: absolute; top: -5px; right: -5px; min-width
   }
 
   function loadFromFirestore(){
-    if (typeof firebase === 'undefined' || !firebase.firestore) {
+    if (typeof firebase === 'undefined' || !firebase.firestore || !firebase.apps || !firebase.apps.length) {
       setTimeout(loadFromFirestore, 300);
       return;
     }
@@ -11235,10 +11275,10 @@ if (window.FIREBASE_CONFIG && !firebase.apps.length) {
 </script>
 
 <script src="firebase-service.js?v=20261208a"></script>
-<script src="client/notification-sound.js"></script>
-<script src="client/sound-haptic.js"></script>
-<script src="client/notif-refresh.js?v=20261208b"></script>
-<script src="client/web-push-client.js?v=20261208b"></script>
+<script src="client/notification-sound.js" defer></script>
+<script src="client/sound-haptic.js" defer></script>
+<script src="client/notif-refresh.js?v=20261208b" defer></script>
+<script src="client/web-push-client.js?v=20261208b" defer></script>
 <script>
 
 // ================= الأقسام الأساسية المثبتة =================
@@ -14205,14 +14245,14 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){navig
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){APP.init();});
 else APP.init();
 </script>
-<script src="client/chat-widget.js?v=2"></script>
-<script src="client/ai-config.js?v=2026-12-03-g5"></script>
-<script src="client/chizen-ai-v2.js?v=2026-12-07-g14"></script>
-<script src="client/chizen-ai-v2-smartsearch.js?v=2026-12-07-g14"></script>
-<script src="client/my-bookings-reminders.js"></script>
-<script src="client/my-bookings-v3.js"></script>
-<script src="client/product-view.js?v=1"></script>
-<script src="client/chizen-extra.js?v=2026-12-05-flashfix1"></script>
+<script src="client/chat-widget.js?v=3" defer></script>
+<script src="client/ai-config.js?v=2026-12-03-g5" defer></script>
+<script src="client/chizen-ai-v2.js?v=2026-12-07-g14" defer></script>
+<script src="client/chizen-ai-v2-smartsearch.js?v=2026-12-07-g14" defer></script>
+<script src="client/my-bookings-reminders.js" defer></script>
+<script src="client/my-bookings-v3.js" defer></script>
+<script src="client/product-view.js?v=1" defer></script>
+<script src="client/chizen-extra.js?v=2026-12-05-flashfix1" defer></script>
 
 
 
@@ -20768,7 +20808,7 @@ document.addEventListener('keydown', function(e) {
   
   // ═══ 1. Firestore Persistence — data cached locally ═══
   function enablePersistence(){
-    if (!window.firebase || !firebase.firestore) { setTimeout(enablePersistence, 200); return; }
+    if (!window.firebase || !firebase.firestore || !firebase.apps || !firebase.apps.length) { setTimeout(enablePersistence, 200); return; }
     try {
       firebase.firestore().enablePersistence({ synchronizeTabs: true })
         .then(function(){ console.log('✓ Firestore persistence enabled'); })
@@ -23453,10 +23493,10 @@ window.__showLoginModal = function(actionLabel, pendingAction){
 
 
 
-<script src="booking-validate.js?v=9"></script>
-<script src="chizen-premium-login-modal.js?v=2"></script>
+<script src="booking-validate.js?v=9" defer></script>
+<script src="chizen-premium-login-modal.js?v=2" defer></script>
 
-<script src="client/booking-search-v4.js?v=4"></script>
+<script src="client/booking-search-v4.js?v=4" defer></script>
 
   // تشغيل تلقائي لحقول المسافرين
   document.addEventListener('DOMContentLoaded', function() {
@@ -24572,7 +24612,7 @@ html:not([data-theme="light"]) .flash-card-new .currency-box {
 }
 </style>
 
-<script src="dynamic-search.js?v=1"></script>
+<script src="dynamic-search.js?v=1" defer></script>
 
 <style id="chz-performance-css">
 /* تحسين أداء الحركات */
@@ -26433,7 +26473,7 @@ html[data-theme="light"] #sc-details-new .chz-det-actions {
 }
 </style>
 
-<script src="reviews.js?v=7"></script>
+<script src="reviews.js?v=7" defer></script>
 
 <style id="chz-review-stars-fix">
 .chz-star-input i {
@@ -27297,8 +27337,18 @@ html[data-theme="light"] .currency-symbol.sym-usd {
 }
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-<script>eruda.init();</script>
+<script id="chz-debug-loader">
+// أدوات التصحيح تُحمّل فقط عند الطلب ?debug=1 (كانت تُحمّل دائماً وتُبطئ التطبيق على 3G)
+(function(){
+  try {
+    if (!/[?&]debug=1/.test(location.search)) return;
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/eruda';
+    s.onload = function(){ try { window.eruda && eruda.init(); } catch(e){} };
+    (document.body || document.documentElement).appendChild(s);
+  } catch(e) {}
+})();
+</script>
 
 <script>
 // ★ Safety: إزالة in-details عند أي تغيير في الشاشات
@@ -27921,6 +27971,233 @@ if(t.closest('button'))return;
 var card=t.closest('#notif-list [data-id]');if(!card)return;
 mark(card.getAttribute('data-id'));
 },true);
+})();
+</script>
+
+<style id="chz-img-veil-css">
+  /* غلاف تحميل الصور: كلمة CHIZEN متموجة بلون الثيم حتى تكتمل الصورة ثم تظهر مرة واحدة */
+  .chz-veil-box { position: relative !important; }
+  .chz-veil {
+    position: absolute;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(160deg, #f7f8fc 0%, #eef1f8 100%);
+    z-index: 3;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: 1;
+    transition: opacity 0.22s ease;
+  }
+  html[data-theme="dark"] .chz-veil, html.chz-dark .chz-veil { background: linear-gradient(160deg, #0b0b1c 0%, #171034 100%); }
+  .chz-veil-word {
+    display: flex;
+    flex-direction: row;
+    direction: ltr;
+    font-family: 'Bodoni Moda', 'Tajawal', Georgia, serif;
+    font-weight: 900;
+    font-size: var(--chz-vfs, 16px);
+    letter-spacing: 0.12em;
+    line-height: 1;
+    padding: 10px;
+  }
+  .chz-veil-word span {
+    display: inline-block;
+    margin: 0 1px;
+    background: var(--grad, linear-gradient(135deg, #ff3d9a 0%, #a855f7 55%, #4d8cff 100%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: #d81b60;
+    animation: chzVeilWave 1.35s ease-in-out infinite;
+  }
+  @keyframes chzVeilWave {
+    0%, 100% { transform: translateY(1px); }
+    50% { transform: translateY(-4px); }
+  }
+  .chz-veil-error .chz-veil-word span { animation: none; opacity: 0.45; }
+</style>
+<script id="chz-img-veil-js">
+(function(){
+  'use strict';
+  try {
+    var SKIP_SRC = /(^|\/)(icon|icons|logo|logos|avatar|avatars|flag|flags|emoji|splash)|sprite|badge|qr|\.svg(\?|$)/i;
+    var SKIP_PARENT = '.bnav,.chz-nav,.chz-hdr,.chz-bottom-nav,.bottom-nav,.topbar,.chz-topbar,[data-no-veil],.chz-veil';
+    var started = false;
+
+    function makeVeil(img){
+      var v = document.createElement('span');
+      v.className = 'chz-veil';
+      v.__img = img;
+      var w = document.createElement('span');
+      w.className = 'chz-veil-word';
+      var txt = 'CHIZEN';
+      for (var i = 0; i < txt.length; i++) {
+        var s = document.createElement('span');
+        s.textContent = txt.charAt(i);
+        s.style.animationDelay = (i * 0.09).toFixed(2) + 's';
+        w.appendChild(s);
+      }
+      v.appendChild(w);
+      return v;
+    }
+
+    function finish(img, veil, box){
+      if (img.__chzVeilDone) return;
+      img.__chzVeilDone = true;
+      try { img.style.opacity = ''; img.style.transition = ''; } catch(e){}
+      if (veil && veil.parentNode) {
+        veil.style.opacity = '0';
+        setTimeout(function(){ if (veil.parentNode) veil.parentNode.removeChild(veil); }, 240);
+      }
+      setTimeout(function(){ try { box.classList.remove('chz-veil-box'); } catch(e){} }, 300);
+    }
+
+    function activate(img){
+      if (img.__chzVeil || img.__chzVeilDone) return;
+      var src = img.getAttribute('src') || '';
+      if (!src || src.indexOf('data:') === 0) return;
+      var p = img.parentNode;
+      if (!p || p.nodeType !== 1) return;
+      img.__chzVeil = true;
+      try {
+        if (!img.hasAttribute('loading')) img.setAttribute('loading', 'lazy');
+        img.decoding = 'async';
+      } catch(e){}
+      // الصورة موجودة في الكاش: لا حاجة لغلاف
+      if (img.complete && img.naturalWidth > 0) return;
+
+      requestAnimationFrame(function(){
+        var w = img.offsetWidth, h = img.offsetHeight;
+        if ((w && w < 64) || (h && h < 64)) return;
+        var cs = null;
+        try { cs = window.getComputedStyle(p); } catch(e){}
+        if (cs && cs.position === 'static') p.style.position = 'relative';
+        p.classList.add('chz-veil-box');
+        var veil = makeVeil(img);
+        // حجم كلمة CHIZEN يناسب حجم الصورة حتى لا تُقصّ
+        try {
+          var word = veil.firstChild;
+          var box = Math.min(w || 200, h || 200);
+          var fs = box >= 300 ? 20 : box >= 220 ? 17 : box >= 160 ? 14 : box >= 110 ? 11 : 9;
+          word.style.setProperty('--chz-vfs', fs + 'px');
+          if (fs <= 14) { word.style.letterSpacing = '0.06em'; word.style.padding = '0'; }
+        } catch(e){}
+        try {
+          var r = img.getBoundingClientRect();
+          var pr = p.getBoundingClientRect();
+          veil.style.left = Math.max(0, r.left - pr.left) + 'px';
+          veil.style.top = Math.max(0, r.top - pr.top) + 'px';
+          veil.style.width = r.width + 'px';
+          veil.style.height = r.height + 'px';
+        } catch(e) {
+          veil.style.left = img.offsetLeft + 'px';
+          veil.style.top = img.offsetTop + 'px';
+          veil.style.width = w + 'px';
+          veil.style.height = h + 'px';
+        }
+        p.appendChild(veil);
+        img.style.transition = 'opacity 0.2s ease';
+        img.style.opacity = '0';
+
+        var done = function(){
+          var ok = !!(img.naturalWidth > 0);
+          if (ok && img.decode) {
+            img.decode().then(function(){ finish(img, veil, p); }, function(){ finish(img, veil, p); });
+          } else {
+            finish(img, veil, p);
+          }
+        };
+        if (img.complete) { done(); return; }
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', function(){
+          // صورة تالفة/محجوبة: نُبقي كلمة CHIZEN بدل أيقونة الصورة المكسورة
+          try { img.onerror = null; } catch(e){}
+          try { veil.classList.add('chz-veil-error'); } catch(e){}
+          img.__chzVeilDone = true;
+        }, { once: true });
+        setTimeout(done, 20000);
+      });
+    }
+
+    function eligible(img){
+      var c = (typeof img.className === 'string') ? img.className : '';
+      if (/(^|\s)(icon|avatar|logo|emoji|flag|qr)/i.test(c)) return false;
+      if (img.hasAttribute('data-no-veil') || img.hasAttribute('data-chz-veil-skip')) return false;
+      try { if (img.closest && img.closest(SKIP_PARENT)) return false; } catch(e){}
+      var src = img.getAttribute('src') || '';
+      if (!src || src.indexOf('data:') === 0) return false;
+      if (SKIP_SRC.test(src)) return false;
+      return true;
+    }
+
+    var io = null;
+    try {
+      if ('IntersectionObserver' in window) {
+        io = new IntersectionObserver(function(entries){
+          for (var i = 0; i < entries.length; i++) {
+            var e = entries[i];
+            if (!e.isIntersecting) continue;
+            try { io.unobserve(e.target); } catch(err){}
+            activate(e.target);
+          }
+        }, { rootMargin: '240px 0px' });
+      }
+    } catch(e) { io = null; }
+
+    function scan(){
+      var imgs = document.getElementsByTagName('img');
+      for (var i = 0; i < imgs.length; i++) {
+        var img = imgs[i];
+        if (img.__chzSeen) continue;
+        img.__chzSeen = true;
+        if (!eligible(img)) { img.__chzVeil = true; continue; }
+        if (io) { try { io.observe(img); } catch(e) { activate(img); } }
+        else activate(img);
+      }
+      // تنظيف الأغلفة اليتيمة
+      var veils = document.getElementsByClassName('chz-veil');
+      for (var j = veils.length - 1; j >= 0; j--) {
+        var v = veils[j];
+        if (!v.__img || !v.__img.parentNode) { if (v.parentNode) v.parentNode.removeChild(v); }
+      }
+    }
+
+    var t = null;
+    function schedule(){
+      if (t) clearTimeout(t);
+      t = setTimeout(scan, 120);
+    }
+
+    function start(){
+      if (started) return;
+      started = true;
+      scan();
+      try {
+        new MutationObserver(schedule).observe(document.body || document.documentElement, { childList: true, subtree: true });
+      } catch(e){}
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+    window.addEventListener('load', schedule);
+    window.addEventListener('pageshow', schedule);
+    try { window.addEventListener('orientationchange', function(){ setTimeout(schedule, 350); }); } catch(e){}
+    try { document.addEventListener('click', function(){ setTimeout(schedule, 350); }, true); } catch(e){}
+    // منع تكرار تحميل صور placeholder الخارجية عند انقطاع الإنترنت (شبكات 3G/يمن نت)
+    try {
+      document.addEventListener('error', function(e){
+        var t = e.target;
+        if (!t || t.tagName !== 'IMG') return;
+        var s = t.getAttribute('src') || '';
+        if (s.indexOf('via.placeholder.com') !== -1) {
+          try { t.onerror = null; } catch(_){}
+          t.style.visibility = 'hidden';
+        }
+      }, true);
+    } catch(e){}
+  } catch(e) {}
 })();
 </script>
 
