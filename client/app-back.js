@@ -339,6 +339,11 @@
   function showExit() {
     var el = buildExitDialog();
     if (!el) { doExit(); return; }
+    try {
+      // إذا كانت شاشة "لا يوجد إنترنت" ظاهرة نرفع التأكيد فوقها (نفس طبقتها لكنه أحدث في DOM)
+      var gate = document.getElementById('chz-offline-gate');
+      el.style.zIndex = (gate && shown(gate)) ? '2147483647' : '';
+    } catch (e) {}
     exitOpen = true;
     el.style.display = 'flex';
     try { void el.offsetWidth; } catch (e) {}
