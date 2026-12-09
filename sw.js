@@ -1,7 +1,7 @@
 // Service Worker — CHIZEN (web)
 // Network-first للصفحات + كاش للصور والخطوط = سرعة على 3G/شبكات يمن نت + عمل جزئي بدون إنترنت.
 
-var CACHE = 'chizen-v4';
+var CACHE = 'chizen-v5';
 var OFFLINE_PAGE = 'chizen.html';
 
 function putSafe(cache, request, response) {
