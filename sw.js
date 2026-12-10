@@ -1,7 +1,7 @@
 // Service Worker — CHIZEN (web)
 // Network-first للصفحات + كاش للصور والخطوط = سرعة على 3G/شبكات يمن نت + عمل جزئي بدون إنترنت.
 
-var CACHE = 'chizen-v8';
+var CACHE = 'chizen-v9';
 var OFFLINE_PAGE = 'chizen.html';
 var SDK = [
   'client/firebasejs/10.12.2/firebase-app-compat.js',
@@ -96,6 +96,10 @@ self.addEventListener('fetch', function(event) {
 
   var url;
   try { url = new URL(req.url); } catch (e) { return; }
+
+  // فحص الاتصال الحقيقي: طلبات __chz_net تذهب للشبكة دائماً ولا تُخدم من الكاش
+  // (وإلا بدت الشبكة متصلة وهي مقطوعة). v9
+  if (url.searchParams && url.searchParams.has('__chz_net')) return;
 
   // لا نتدخل في طلبات Firebase/Firestore أو أي API (نتركها للشبكة مباشرة)
   if (/(firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|firebaseio\.com|cloudfunctions\.net)$/.test(url.hostname)) return;

@@ -1,11 +1,20 @@
 /* شاشة "لا يوجد إنترنت" — أول تشغيل فقط.
  * بعد أول اتصال ناجح يُحفظ علم محلي ويعمل التطبيق لاحقاً بدون إنترنت من الكاش.
  * data-store="0" على صفحة الدخول: تعرض التنبيه لكن لا تعتبر التطبيق جاهزاً للعمل دون اتصال.
+ *
+ * v4:
+ *  - فحص اتصال صارم: لا يُغلق البوابة إلا بعد رد حقيقي من خادمنا (بصمة محتوى)،
+ *    لأن الشبكات الضعيفة/الاعتراضية كانت تُوهم المتصفح بالاتصال عند الضغط على "إعادة المحاولة".
+ *  - لا يوجد أي مخرج من البوابة عبر بيانات مخزنة مؤقتاً (منتجات الكاش لا تعني وجود إنترنت).
+ *  - بعد أول اتصال ناجح: سؤال اختياري لتحديد الموقع (يُستخدم للتحقق من دولة الشراء).
  */
 (function () {
   'use strict';
   try {
+    window.__chzGateLoaded = true;
     var KEY = 'chz_boot_online_v1';
+    var GEO_KEY = 'chz_geo_v1';
+    var GEO_ASK_KEY = 'chz_geo_asked_v1';
     var self = document.currentScript;
     var isStore = !self || self.getAttribute('data-store') !== '0';
     var gate = null;
@@ -15,40 +24,46 @@
     function isFirst() {
       try { return localStorage.getItem(KEY) !== '1'; } catch (e) { return true; }
     }
+    function veilOff() {
+      try { if (window.__chzFirstVeilOff) window.__chzFirstVeilOff(); } catch (e) {}
+    }
     function markReady() {
-      if (!isStore) return hide();
+      if (!isStore) { hide(); veilOff(); return; }
       try { localStorage.setItem(KEY, '1'); } catch (e) {}
       hide();
+      veilOff();
+      setTimeout(maybeAskLocation, 700);
     }
+
+    /* ── فحص اتصال حقيقي ───────────────────────────────────────────────
+     * نطلب ملفاً من نطاقنا نفسه (sw.js) ونتأكد أن الرد يحتوي بصمة محتواه،
+     * حتى لا تُقنعنا صفحة شبكة اعتراضية أو نسخة كاش بأن هناك إنترنت.
+     * الطلب يحمل __chz_net ليتم تجاوز الـ Service Worker تماماً. */
     function probe() {
       return new Promise(function (resolve) {
         var done = false;
-        var failed = 0;
-        // نجرّب عدة نقاط (بعض الشبكات تحجب gstatic أو Google Fonts فقط)
-        var urls = [
-          'https://firestore.googleapis.com/',
-          'https://identitytoolkit.googleapis.com/',
-          'https://www.gstatic.com/generate_204',
-          'https://fonts.gstatic.com/favicon.ico'
-        ];
         var timer = setTimeout(function () {
           if (done) return; done = true; resolve(false);
-        }, 7000);
+        }, 11000);
         function finish(v) { if (done) return; done = true; clearTimeout(timer); resolve(v); }
-        function ping(u) {
-          try {
-            fetch(u + (u.indexOf('?') > -1 ? '&' : '?') + 'z=' + Date.now(), {
-              mode: 'no-cors', cache: 'no-store', credentials: 'omit'
-            }).then(function () { finish(true); }, function () {
-              failed++;
-              if (failed >= urls.length) finish(false);
-            });
-          } catch (e) {
-            failed++;
-            if (failed >= urls.length) finish(false);
-          }
+        function retry(n) {
+          if (n >= 2) { finish(false); return; }
+          setTimeout(function () { attempt(n + 1); }, 1400);
         }
-        for (var i = 0; i < urls.length; i++) ping(urls[i]);
+        function attempt(n) {
+          var url = 'sw.js?__chz_net=1&z=' + Date.now() + '-' + n;
+          var p;
+          try {
+            p = fetch(url, { cache: 'no-store', credentials: 'omit' });
+          } catch (e) { retry(n); return; }
+          p.then(function (r) {
+            return r.text().then(function (t) {
+              if (r.ok && t && t.length > 500 && t.indexOf('addEventListener') > -1) finish(true);
+              else retry(n);
+            });
+          }).catch(function () { retry(n); });
+        }
+        attempt(0);
       });
     }
 
@@ -81,7 +96,25 @@
       '.chz-og-btn:active{transform:scale(.97)}' +
       '.chz-og-btn[disabled]{opacity:.6;cursor:default}' +
       '.chz-og-status{min-height:18px;margin-top:12px;font-size:12px;color:rgba(255,255,255,.6)}' +
-      '@media (prefers-reduced-motion: reduce){.chz-og-icon:after{animation:none}}';
+      '.chz-og-ghost{display:block;width:100%;margin-top:10px;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:12px 16px;' +
+      'font-family:inherit;font-size:14px;font-weight:700;color:rgba(255,255,255,.85);background:transparent;cursor:pointer}' +
+      '@media (prefers-reduced-motion: reduce){.chz-og-icon:after{animation:none}}' +
+      /* تحديد الموقع */
+      '#chz-geo-ask{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483646;display:flex;align-items:flex-end;justify-content:center;' +
+      'background:rgba(8,6,20,.66);font-family:Tajawal,system-ui,-apple-system,"Segoe UI",sans-serif;direction:rtl;text-align:center;' +
+      'opacity:0;transition:opacity .25s ease;padding:18px 14px;padding-bottom:calc(18px + env(safe-area-inset-bottom))}' +
+      '#chz-geo-ask.chz-geo-in{opacity:1}' +
+      '.chz-geo-card{width:100%;max-width:400px;background:#fff;border-radius:22px;padding:22px 20px 18px;box-shadow:0 24px 60px rgba(0,0,0,.35)}' +
+      'html[data-theme="dark"] .chz-geo-card,html.chz-dark .chz-geo-card{background:#171029;border:1px solid rgba(168,85,247,.25)}' +
+      '.chz-geo-pin{width:52px;height:52px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;' +
+      'background:linear-gradient(135deg,rgba(236,42,121,.12),rgba(168,85,247,.16))}' +
+      '.chz-geo-title{font-size:16.5px;font-weight:900;color:#1b1229;margin:0 0 8px}' +
+      'html[data-theme="dark"] .chz-geo-title,html.chz-dark .chz-geo-title{color:#fff}' +
+      '.chz-geo-text{font-size:12.5px;line-height:1.9;color:#6b6478;margin:0 0 16px}' +
+      'html[data-theme="dark"] .chz-geo-text,html.chz-dark .chz-geo-text{color:rgba(255,255,255,.7)}' +
+      '.chz-geo-status{min-height:16px;margin-top:10px;font-size:11.5px;color:#8b8299}' +
+      '.chz-geo-card .chz-og-ghost{color:#6f6680;border-color:rgba(0,0,0,.14)}' +
+      'html[data-theme="dark"] .chz-geo-card .chz-og-ghost,html.chz-dark .chz-geo-card .chz-og-ghost{color:rgba(255,255,255,.85);border-color:rgba(255,255,255,.2)}';
 
     function icon() {
       return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff8fc6" stroke-width="1.9" ' +
@@ -95,12 +128,17 @@
         '<path d="M2 2l20 20"></path></svg>';
     }
 
-    function build() {
-      if (gate) return gate;
+    function ensureCss() {
+      if (document.getElementById('chz-offline-gate-css')) return;
       var style = document.createElement('style');
       style.id = 'chz-offline-gate-css';
       style.textContent = CSS;
       (document.head || document.documentElement).appendChild(style);
+    }
+
+    function build() {
+      if (gate) return gate;
+      ensureCss();
 
       gate = document.createElement('div');
       gate.id = 'chz-offline-gate';
@@ -113,8 +151,8 @@
           '<div class="chz-og-sub">شيزن</div>' +
           '<div class="chz-og-icon">' + icon() + '</div>' +
           '<h2 class="chz-og-title">لا يوجد اتصال بالإنترنت</h2>' +
-          '<p class="chz-og-text">يحتاج «شيزن» إلى الاتصال بالإنترنت في <b>أول تشغيل فقط</b>.<br>' +
-          'بعد ذلك سيعمل التطبيق بدون إنترنت من الذاكرة المؤقتة.</p>' +
+          '<p class="chz-og-text">يحتاج «شيزن» إلى اتصال حقيقي بالإنترنت في <b>أول تشغيل فقط</b>.<br>' +
+          'شبكة ضعيفة تكفي — لكن بدون اتصال لن تُفتح الصفحة.</p>' +
           '<span class="chz-og-note">تحقّق من الواي فاي أو بيانات الجوال</span>' +
           '<button type="button" class="chz-og-btn" id="chz-og-retry">إعادة المحاولة</button>' +
           '<div class="chz-og-status" id="chz-og-status"></div>' +
@@ -134,7 +172,7 @@
           probing = false;
           btn.disabled = false;
           if (ok) { markReady(); }
-          else { setStatus('لا يزال الاتصال غير متاح — أعد المحاولة.'); }
+          else { setStatus('لا يوجد اتصال حقيقي — أعد المحاولة بعد تشغيل الإنترنت.'); }
         });
       });
       setTimeout(function () { try { gate.classList.add('chz-og-in'); } catch (e) {} }, 30);
@@ -142,8 +180,13 @@
       if (retryTimer) clearInterval(retryTimer);
       retryTimer = setInterval(function () {
         if (!gate) return;
+        if (probing) return;
         if (navigator.onLine === false) return;
-        probe().then(function (ok) { if (ok) markReady(); });
+        probing = true;
+        probe().then(function (ok) {
+          probing = false;
+          if (ok) markReady();
+        });
       }, 12000);
       return gate;
     }
@@ -154,6 +197,7 @@
     }
 
     function show() {
+      veilOff();
       if (document.getElementById('chz-offline-gate')) return;
       build();
     }
@@ -170,40 +214,142 @@
       setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); gate = null; }, 360);
     }
 
-    function boot() {
-      if (!isFirst()) return;
-      if (navigator.onLine === false) { show(); return; }
-      // لا نزعج المستخدم: نتحقق فعلياً من الوصول للإنترنت (بعض شبكات يمن نت تظهر متصلة بلا إنترنت)
-      setTimeout(function () {
-        if (!isFirst() || document.getElementById('chz-offline-gate')) return;
-        probe().then(function (ok) {
-          if (!ok) {
-            // لا نُظهر الشاشة من أول فشل: بعض الشبكات تتأخر في أول طلب
-            setTimeout(function () {
-              if (!isFirst()) return;
-              if (window.APP && APP.products && APP.products.length) { markReady(); return; }
-              probe().then(function (ok2) {
-                if (ok2) { if (isStore) markReady(); return; }
-                if (isFirst()) show();
-              });
-            }, 2500);
-            return;
+    /* ── تحديد الموقع (اختياري) ─────────────────────────────────────── */
+    function geoFetchJson(url, ms) {
+      return new Promise(function (resolve) {
+        var done = false;
+        var t = setTimeout(function () { if (done) return; done = true; resolve(null); }, ms || 7000);
+        function finish(j) { if (done) return; done = true; clearTimeout(t); resolve(j); }
+        try {
+          fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); })
+            .then(finish).catch(function () { finish(null); });
+        } catch (e) { finish(null); }
+      });
+    }
+    function saveGeo(cc, country, src) {
+      try {
+        localStorage.setItem(GEO_KEY, JSON.stringify({
+          cc: String(cc || '').toUpperCase(), country: country || '', src: src || 'ip', ts: Date.now()
+        }));
+      } catch (e) {}
+    }
+    function reverseGeo(lat, lng) {
+      return geoFetchJson('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat +
+        '&longitude=' + lng + '&localityLanguage=ar', 7000).then(function (j) {
+        if (j && j.countryCode) return { cc: j.countryCode, country: j.countryName || j.countryCode };
+        return geoFetchJson('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + lat +
+          '&lon=' + lng + '&accept-language=ar', 7000).then(function (k) {
+          if (k && k.address && k.address.country_code) {
+            return { cc: String(k.address.country_code).toUpperCase(), country: k.address.country || '' };
           }
-          // متصل فعلاً: نعتبر أول تشغيل مكتملاً بعد أن تصل بيانات المتجر (حتى يعمل لاحقاً بدون إنترنت)
-          if (isStore && ok) {
-            setTimeout(function () {
-              if (!isFirst()) return;
-              if (window.APP && APP.products && APP.products.length) markReady();
-            }, 5000);
-          }
+          return null;
         });
-      }, 600);
+      });
+    }
+    function ipGeo() {
+      return geoFetchJson('https://ipwho.is/?fields=success,country,country_code', 7000).then(function (j) {
+        if (j && j.success !== false && j.country_code) return { cc: j.country_code, country: j.country || '' };
+        return geoFetchJson('https://ipapi.co/json/', 7000).then(function (k) {
+          if (k && k.country_code) return { cc: k.country_code, country: k.country_name || '' };
+          return null;
+        });
+      });
+    }
+
+    function closeGeoAsk() {
+      var el = document.getElementById('chz-geo-ask');
+      if (!el) return;
+      el.classList.remove('chz-geo-in');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 260);
+    }
+    function geoStatus(t) {
+      var el = document.getElementById('chz-geo-status');
+      if (el) el.textContent = t || '';
+    }
+
+    function maybeAskLocation() {
+      if (!isStore) return;
+      try { if (localStorage.getItem(GEO_ASK_KEY) === '1') return; } catch (e) {}
+      try {
+        var g = JSON.parse(localStorage.getItem(GEO_KEY) || 'null');
+        if (g && g.cc && (Date.now() - (g.ts || 0)) < 30 * 864e5) return;
+      } catch (e) {}
+      if (document.getElementById('chz-geo-ask')) return;
+      ensureCss();
+
+      var ov = document.createElement('div');
+      ov.id = 'chz-geo-ask';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'false');
+      ov.innerHTML =
+        '<div class="chz-geo-card">' +
+          '<div class="chz-geo-pin">📍</div>' +
+          '<h3 class="chz-geo-title">تحديد موقعك؟</h3>' +
+          '<p class="chz-geo-text">اختياري: يساعدنا في معرفة دولة التوصيل والتأكد من دعم الشراء لمنطقتك.<br>' +
+          'لن نستخدم موقعك إلا لهذا الغرض، ويمكنك المتابعة بدون تحديد.</p>' +
+          '<button type="button" class="chz-og-btn" id="chz-geo-yes">تحديد موقعي</button>' +
+          '<button type="button" class="chz-og-ghost" id="chz-geo-skip">لاحقاً، متابعة بدون تحديد</button>' +
+          '<div class="chz-geo-status" id="chz-geo-status"></div>' +
+        '</div>';
+      (document.body || document.documentElement).appendChild(ov);
+      setTimeout(function () { try { ov.classList.add('chz-geo-in'); } catch (e) {} }, 30);
+
+      function finishOk(geo, note) {
+        saveGeo(geo.cc, geo.country, geo.src || 'ip');
+        geoStatus(note || ('✅ تم تحديد موقعك: ' + (geo.country || geo.cc)));
+        try { localStorage.setItem(GEO_ASK_KEY, '1'); } catch (e) {}
+        setTimeout(closeGeoAsk, 1600);
+      }
+
+      var yes = ov.querySelector('#chz-geo-yes');
+      var skip = ov.querySelector('#chz-geo-skip');
+      if (skip) skip.addEventListener('click', function () {
+        try { localStorage.setItem(GEO_ASK_KEY, '1'); } catch (e) {}
+        closeGeoAsk();
+      });
+      if (yes) yes.addEventListener('click', function () {
+        if (yes.disabled) return;
+        yes.disabled = true;
+        geoStatus('جارٍ تحديد موقعك...');
+        function fallbackIp() {
+          ipGeo().then(function (geo) {
+            if (geo && geo.cc) finishOk(geo, 'تم تحديد موقعك حسب الشبكة: ' + (geo.country || geo.cc));
+            else {
+              geoStatus('تعذّر تحديد الموقع — يمكنك المتابعة بدون تحديد.');
+              yes.disabled = false;
+            }
+          });
+        }
+        try {
+          if (!navigator.geolocation || !navigator.geolocation.getCurrentPosition) { fallbackIp(); return; }
+          navigator.geolocation.getCurrentPosition(function (pos) {
+            reverseGeo(pos.coords.latitude, pos.coords.longitude).then(function (geo) {
+              if (geo && geo.cc) finishOk({ cc: geo.cc, country: geo.country, src: 'gps' });
+              else fallbackIp();
+            });
+          }, function () { fallbackIp(); }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+        } catch (e) { fallbackIp(); }
+      });
+    }
+
+    function boot() {
+      if (!isFirst()) { veilOff(); return; }
+      if (navigator.onLine === false) { show(); return; }
+      // فحص صارم: لا تُفتح الصفحة إلا بعد رد حقيقي من الخادم
+      setTimeout(function () {
+        if (!isFirst()) { veilOff(); return; }
+        if (document.getElementById('chz-offline-gate')) return;
+        probe().then(function (ok) {
+          if (ok) markReady();
+          else if (isFirst()) show();
+        });
+      }, 500);
       setTimeout(function () {
         if (navigator.onLine === false && isFirst()) show();
       }, 6000);
     }
 
-    // وصول بيانات حقيقية من Firestore = اتصال مؤكد
+    // وصول بيانات حقيقية من Firestore = اتصال مؤكد (metadata.fromCache === false فقط)
     document.addEventListener('chz-online', function () { if (isFirst()) markReady(); });
     window.addEventListener('online', function () {
       if (!isFirst()) return;
