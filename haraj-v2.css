@@ -1685,25 +1685,25 @@ body.chz-is-guest .chz-profile-group .v318-login-text {
 body.chz-is-guest .chz-profile-group,
 html[data-theme="dark"] body.chz-is-guest .chz-profile-group,
 html[data-theme="light"] body.chz-is-guest .chz-profile-group {
-  background: linear-gradient(135deg, #F2C94C, #D4A017) !important;
-  box-shadow: 0 3px 12px rgba(212, 160, 23, 0.45) !important;
+  background: linear-gradient(135deg, #EC2A79, #A855F7) !important;
+  box-shadow: 0 3px 12px rgba(236, 42, 121, 0.45) !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
 }
 body.chz-is-guest .chz-profile-group .v318-login-text,
 html[data-theme="dark"] body.chz-is-guest .chz-profile-group .v318-login-text,
 html[data-theme="light"] body.chz-is-guest .chz-profile-group .v318-login-text {
-  color: #1a1a2e !important;
-  text-shadow: 0 1px 1px rgba(255,255,255,0.3) !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 1px rgba(0,0,0,0.18) !important;
 }
 /* حالة تسجيل الدخول — الاسم */
 body:not(.chz-is-guest) .chz-profile-group {
-  background: linear-gradient(135deg, #F2C94C, #D4A017) !important;
-  box-shadow: 0 3px 12px rgba(212, 160, 23, 0.45) !important;
+  background: linear-gradient(135deg, #EC2A79, #A855F7) !important;
+  box-shadow: 0 3px 12px rgba(236, 42, 121, 0.45) !important;
 }
 body:not(.chz-is-guest) .chz-profile-group .chz-prof-name,
 body:not(.chz-is-guest) .chz-profile-group .chz-prof-txt,
 body:not(.chz-is-guest) .chz-profile-group .v319-name {
-  color: #1a1a2e !important;
+  color: #ffffff !important;
 }
 
 /* ═══ v324: إخفاء تكرار "تسجيل الآن" (CSS ::after vs JS) ═══ */
@@ -1716,8 +1716,8 @@ html.chz-guest-instant .chz-prof-txt:has(.v318-login-text)::after {
 body.chz-is-guest .chz-profile-group,
 html[data-theme="dark"] body.chz-is-guest .chz-profile-group,
 html[data-theme="light"] body.chz-is-guest .chz-profile-group {
-  background: linear-gradient(135deg, #F2C94C 0%, #D4A017 45%, #7B2FBE 100%) !important;
-  box-shadow: 0 4px 14px rgba(123, 47, 190, 0.35), 0 2px 6px rgba(212, 160, 23, 0.4) !important;
+  background: linear-gradient(135deg, #EC2A79 0%, #C026D3 45%, #7C3AED 100%) !important;
+  box-shadow: 0 4px 14px rgba(236, 42, 121, 0.35), 0 2px 6px rgba(168, 85, 247, 0.4) !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
 }
 body.chz-is-guest .chz-profile-group .v318-login-text,
@@ -1728,8 +1728,8 @@ html[data-theme="light"] body.chz-is-guest .chz-profile-group .v318-login-text {
 }
 /* حالة تسجيل الدخول — نفس التدرج */
 body:not(.chz-is-guest) .chz-profile-group {
-  background: linear-gradient(135deg, #F2C94C 0%, #D4A017 45%, #7B2FBE 100%) !important;
-  box-shadow: 0 4px 14px rgba(123, 47, 190, 0.35), 0 2px 6px rgba(212, 160, 23, 0.4) !important;
+  background: linear-gradient(135deg, #EC2A79 0%, #C026D3 45%, #7C3AED 100%) !important;
+  box-shadow: 0 4px 14px rgba(236, 42, 121, 0.35), 0 2px 6px rgba(168, 85, 247, 0.4) !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
 }
 body:not(.chz-is-guest) .chz-profile-group .chz-prof-name,
@@ -1834,7 +1834,7 @@ html:not([data-theme="light"]) .cm-confirm-modal .cm-confirm-card {
 .cm-confirm-modal .cm-confirm-btns { display: flex !important; gap: 10px !important; width: 100% !important; margin-top: 8px !important; }
 .cm-confirm-modal .cm-confirm-btn { flex: 1 !important; padding: 12px !important; border: none !important; border-radius: 12px !important; font-family: 'Tajawal', sans-serif !important; font-size: 14px !important; font-weight: 800 !important; cursor: pointer !important; }
 .cm-confirm-modal .cm-confirm-btn-cancel { background: rgba(0,0,0,0.08) !important; color: #333 !important; }
-.cm-confirm-modal .cm-confirm-btn-primary { background: linear-gradient(135deg, #F2C94C, #D4A017) !important; color: #1a1a2e !important; }
+.cm-confirm-modal .cm-confirm-btn-primary { background: linear-gradient(135deg, #EC2A79, #A855F7) !important; color: #ffffff !important; }
 .cm-confirm-modal .cm-confirm-btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626) !important; color: #fff !important; }
 html:not([data-theme="light"]) .cm-confirm-modal .cm-confirm-btn-cancel { background: rgba(255,255,255,0.1) !important; color: #fff !important; }
 
@@ -2070,8 +2070,8 @@ html:not([data-theme="light"]) #sc-cart .cempty svg {
   color: #1a1a2e !important;
 }
 .v321-login-btn {
-  background: #1a1a2e !important;
-  color: #F2C94C !important;
+  background: linear-gradient(135deg, #EC2A79 0%, #A855F7 100%) !important;
+  color: #ffffff !important;
   border: none !important;
   border-radius: 14px !important;
   padding: 12px 20px !important;
@@ -2080,7 +2080,7 @@ html:not([data-theme="light"]) #sc-cart .cempty svg {
   font-weight: 900 !important;
   width: 100% !important;
   cursor: pointer !important;
-  box-shadow: 0 3px 12px rgba(0,0,0,0.2) !important;
+  box-shadow: 0 3px 12px rgba(236,42,121,0.4) !important;
   transition: transform .15s ease !important;
 }
 .v321-login-btn:active {
@@ -2088,7 +2088,7 @@ html:not([data-theme="light"]) #sc-cart .cempty svg {
 }
 
 .v321-guest-banner-title {
-  color: #F2C94C !important;
+  color: #ffffff !important;
   font-size: 17px !important;
   font-weight: 900 !important;
   margin-bottom: 12px !important;
@@ -2103,8 +2103,8 @@ html:not([data-theme="light"]) #sc-cart .cempty svg {
   margin-bottom: 16px !important;
 }
 .v321-login-btn {
-  background: linear-gradient(135deg, #F2C94C 0%, #D4A017 100%) !important;
-  color: #1a1a2e !important;
+  background: linear-gradient(135deg, #EC2A79 0%, #A855F7 100%) !important;
+  color: #ffffff !important;
   border: none !important;
   border-radius: 14px !important;
   padding: 12px 20px !important;
@@ -2113,7 +2113,7 @@ html:not([data-theme="light"]) #sc-cart .cempty svg {
   font-weight: 900 !important;
   width: 100% !important;
   cursor: pointer !important;
-  box-shadow: 0 3px 12px rgba(212,160,23,0.4) !important;
+  box-shadow: 0 3px 12px rgba(236,42,121,0.4) !important;
 }
 .v321-login-btn:active {
   transform: scale(0.96) !important;

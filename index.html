@@ -428,9 +428,9 @@ body .auth-panel .btn-primary {
   position: relative;
   width: 100%;
   padding: 15px 20px;
-  background: #7c3aed;
+  background: linear-gradient(135deg, #ec2a79 0%, #a855f7 100%);
   color: #ffffff;
-  border: 1px solid rgba(124, 58, 237, 0.9);
+  border: 1px solid rgba(236, 42, 121, 0.85);
   border-radius: 10px;
   font-family: 'Tajawal', -apple-system, system-ui, sans-serif;
   font-weight: 700;
@@ -439,7 +439,7 @@ body .auth-panel .btn-primary {
   cursor: pointer;
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.06),
-    0 1px 3px rgba(124, 58, 237, 0.15);
+    0 1px 3px rgba(236, 42, 121, 0.18);
   transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease, border-color 0.15s ease;
   display: flex;
   align-items: center;
@@ -450,16 +450,16 @@ body .auth-panel .btn-primary {
 }
 
 body .auth-panel .btn-primary:hover:not(:disabled) {
-  background: #8b5cf6;
-  border-color: #8b5cf6;
+  background: linear-gradient(135deg, #f43f8e 0%, #b26bff 100%);
+  border-color: #f43f8e;
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.06),
-    0 4px 12px rgba(124, 58, 237, 0.2);
+    0 4px 12px rgba(236, 42, 121, 0.2);
 }
 
 body .auth-panel .btn-primary:active:not(:disabled) {
-  background: #6d28d9;
-  border-color: #6d28d9;
+  background: linear-gradient(135deg, #d61f68 0%, #9333ea 100%);
+  border-color: #d61f68;
   transform: scale(0.985);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.06),
@@ -474,8 +474,8 @@ body .auth-panel .btn-primary:focus-visible {
 }
 
 body .auth-panel .btn-primary:disabled {
-  background: #a78bfa;
-  border-color: #a78bfa;
+  background: linear-gradient(135deg, #f7a6c4 0%, #d8b4fe 100%);
+  border-color: #f7a6c4;
   cursor: not-allowed;
   opacity: 0.7;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -568,19 +568,19 @@ body .auth-panel .btn-social:focus-visible {
 
 /* ═══════ Dark theme ═══════ */
 html[data-theme="dark"] body .auth-panel .btn-primary {
-  background: #8b5cf6;
-  border-color: #8b5cf6;
+  background: linear-gradient(135deg, #ec2a79 0%, #a855f7 100%);
+  border-color: rgba(236, 42, 121, 0.85);
   color: #ffffff;
 }
 
 html[data-theme="dark"] body .auth-panel .btn-primary:hover:not(:disabled) {
-  background: #a78bfa;
-  border-color: #a78bfa;
+  background: linear-gradient(135deg, #f43f8e 0%, #b26bff 100%);
+  border-color: #f43f8e;
 }
 
 html[data-theme="dark"] body .auth-panel .btn-primary:active:not(:disabled) {
-  background: #7c3aed;
-  border-color: #7c3aed;
+  background: linear-gradient(135deg, #d61f68 0%, #9333ea 100%);
+  border-color: #d61f68;
 }
 
 html[data-theme="dark"] body .auth-panel .btn-phone {
