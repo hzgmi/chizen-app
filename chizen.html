@@ -25009,13 +25009,13 @@ if (window.APP.products && window.APP.products.length) {
           };
         }
         var val = String(o.value || o.label || '');
-        return { value: val, label: val, price: Number(o.price || o.priceYER || 0) || 0, image: o.image || '' };
+        return { value: val, label: val, price: Number(o.price || o.priceYER || 0) || 0, image: o.image || '', ram: String(o.ram || o.ramValue || '').trim() };
       }
       if (kind === 'weight') {
         var wv = String(o).replace(/[^0-9.]/g, '');
         return { value: wv, label: wv + ' كجم', kg: Number(wv) || 0, price: 0, image: '' };
       }
-      return { value: String(o), label: String(o), price: 0, image: '' };
+      return { value: String(o), label: String(o), price: 0, image: '', ram: '' };
     }).filter(function(o){ return o.value; });
   };
 
@@ -25155,6 +25155,10 @@ if (window.APP.products && window.APP.products.length) {
       var rams = window.__chzNormVariantList(p.ramOptions || p.ram || [], 'ram');
       var storages = window.__chzNormVariantList(p.storageOptions || p.storage || [], 'storage');
       var weights = window.__chzNormVariantList(p.weightOptions || [], 'weight');
+      var storageHasRam = storages.some(function(o){ return !!o.ram; });
+      var ramPriceMap = {};
+      rams.forEach(function(o){ ramPriceMap[o.value] = Number(o.price) || 0; });
+      var ramPriceFor = function(v){ return (v && ramPriceMap[v]) ? ramPriceMap[v] : 0; };
       var kidSizes = (p.kidSizes || []).slice();
       var hasSizes = (p.sizes && p.sizes.length > 0) || (p.shoeSizes && p.shoeSizes.length > 0) || kidSizes.length > 0;
       var hasAny = hasSizes || rams.length > 0 || storages.length > 0 || weights.length > 0;
@@ -25186,7 +25190,8 @@ if (window.APP.products && window.APP.products.length) {
       }
       titleEl.textContent = hasSizes ? '📏 اختر المقاس'
         : (weights.length > 0 ? '⚖️ اختر الوزن'
-        : (rams.length > 0 ? '🧠 ذاكرة الوصول (RAM)' : '💾 سعة التخزين (ROM)'));
+        : (storageHasRam ? '💾 الذاكرة والتخزين (رام + سعة)'
+        : (rams.length > 0 ? '🧠 ذاكرة الوصول (RAM)' : '💾 سعة التخزين (ROM)')));
 
       function makeSub(text) {
         var d = document.createElement('div');
@@ -25255,8 +25260,8 @@ if (window.APP.products && window.APP.products.length) {
           wrap2.appendChild(chip);
         });
       }
-      // ذاكرة RAM
-      if (rams.length > 0) {
+      // ذاكرة RAM (تُخفى إذا كانت السعات مربوطة برام مدمج)
+      if (rams.length > 0 && !storageHasRam) {
         sizesContainer.appendChild(makeSub('🧠 ذاكرة الوصول (RAM)'));
         var wrap3 = makeWrap();
         sizesContainer.appendChild(wrap3);
@@ -25279,19 +25284,22 @@ if (window.APP.products && window.APP.products.length) {
           wrap3.appendChild(chip);
         });
       }
-      // تخزين ROM
+      // تخزين ROM (مع رام مدمج للأندرويد)
       if (storages.length > 0) {
-        sizesContainer.appendChild(makeSub('💾 سعة التخزين (ROM)'));
+        sizesContainer.appendChild(makeSub(storageHasRam ? '💾 اختر الذاكرة والسعة' : '💾 سعة التخزين (ROM)'));
         var wrap4 = makeWrap();
         sizesContainer.appendChild(wrap4);
         storages.forEach(function(opt, i) {
           var label = opt.label || opt.value;
+          if (opt.ram) label = opt.ram + ' + ' + opt.value;
           if (opt.price > 0) label += ' (+' + Math.round(opt.price).toLocaleString('en') + ' ر.ي)';
           var chip = makeChip(label, function() {
             wrap4.querySelectorAll('.chz-det-size-option').forEach(function(o){ o.classList.remove('selected'); });
             this.classList.add('selected');
             window.APP.selectedStorage = opt.value;
             window.APP.selectedStorageExtra = opt.price || 0;
+            window.APP.selectedRam = opt.ram || null;
+            window.APP.selectedRamExtra = opt.ram ? ramPriceFor(opt.ram) : 0;
             window.__chzUpdateDetailPrice(p);
             if (typeof window.APP.updateSummary === 'function') window.APP.updateSummary();
           });
@@ -25299,6 +25307,8 @@ if (window.APP.products && window.APP.products.length) {
             chip.classList.add('selected');
             window.APP.selectedStorage = opt.value;
             window.APP.selectedStorageExtra = opt.price || 0;
+            window.APP.selectedRam = opt.ram || null;
+            window.APP.selectedRamExtra = opt.ram ? ramPriceFor(opt.ram) : 0;
           }
           wrap4.appendChild(chip);
         });
