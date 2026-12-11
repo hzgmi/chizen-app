@@ -355,52 +355,238 @@ window.addEventListener("error", function(e) {
 })();
 </script>
 
-<script id="chz-first-run-veil">
-/* حجاب أول تشغيل: يمنع ظهور الصفحة الرئيسية قبل تأكيد وجود إنترنت حقيقي.
-   يُرفع فوراً إذا كان الجهاز قد أكمل أول تشغيل بنجاح. */
+<script id="chz-strict-net-gate">
+/* بوابة إنترنت صارمة — لا يفتح التطبيق إلا بعد إثبات اتصال إنترنت فعلي.
+   - الفحص عبر خوادم خارجية حقيقية (api.ipify.org / ipwho.is / Firestore)، وليس navigator.onLine.
+   - بعد نجاح الفحص يبقى التطبيق مفتوحاً حتى لو انقطع الاتصال في نفس الجلسة.
+   - عند إغلاق التطبيق نهائياً وإعادة فتحه تُعاد البوابة إلزامياً (لا يوجد أي حفظ دائم). */
 (function(){
-  try{
-    if (localStorage.getItem('chz_boot_online_v1') === '1') return;
-    var st = document.createElement('style');
-    st.id = 'chz-first-veil-css';
-    st.textContent =
-      '#chz-first-veil{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;' +
+  'use strict';
+  try {
+    window.__CHZ_STRICT_GATE = true;
+    var FS_KEY = 'AIzaSyC0Lux7QGw4sBCa69Cw8IDXyNw65I4xxx4';
+    var verified = false, probing = false, retryTimer = null, mounted = false;
+    var rootEl = null, statusEl = null, retryBtn = null, titleEl = null, textEl = null, spinnerEl = null;
+
+    var CSS =
+      '#chz-strict-gate{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;' +
       'background:radial-gradient(120% 90% at 15% 0%,#2a1350 0%,#120a26 45%,#080614 100%);' +
-      'font-family:Tajawal,system-ui,-apple-system,"Segoe UI",sans-serif;direction:rtl;' +
-      'padding:24px;padding-top:calc(24px + env(safe-area-inset-top));-webkit-tap-highlight-color:transparent}' +
-      '#chz-first-veil .chz-fv-logo{font-family:"Bodoni Moda",Georgia,serif;font-weight:900;font-size:34px;letter-spacing:.16em;line-height:1;' +
+      'padding:28px 22px;padding-top:calc(24px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom));' +
+      'font-family:Tajawal,system-ui,-apple-system,"Segoe UI",sans-serif;direction:rtl;text-align:center;' +
+      'transition:opacity .28s ease;-webkit-tap-highlight-color:transparent}' +
+      '#chz-strict-gate.chz-sg-out{opacity:0;pointer-events:none}' +
+      '#chz-strict-gate .chz-sg-card{width:100%;max-width:372px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);' +
+      'border-radius:26px;padding:30px 22px 24px;box-shadow:0 30px 60px rgba(0,0,0,.45)}' +
+      '#chz-strict-gate .chz-sg-logo{font-family:"Bodoni Moda",Georgia,serif;font-weight:900;font-size:34px;letter-spacing:.14em;line-height:1;' +
       'background:linear-gradient(135deg,#ff5eb3,#b06bff 55%,#6f9bff);-webkit-background-clip:text;background-clip:text;' +
-      '-webkit-text-fill-color:transparent;color:#ff5eb3;text-align:center}' +
-      '#chz-first-veil .chz-fv-sub{margin-top:10px;font-size:11px;letter-spacing:.34em;color:rgba(255,255,255,.5);text-align:center}' +
-      '#chz-first-veil .chz-fv-dot{margin:22px auto 0;width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.16);' +
-      'border-top-color:#ff5eb3;animation:chzFvSpin .9s linear infinite}' +
-      '@keyframes chzFvSpin{to{transform:rotate(360deg)}}' +
-      '@media (prefers-reduced-motion: reduce){#chz-first-veil .chz-fv-dot{animation:none}}';
-    (document.head || document.documentElement).appendChild(st);
-    function mount(){
-      if (!document.body) { setTimeout(mount, 30); return; }
-      if (document.getElementById('chz-first-veil')) return;
-      var d = document.createElement('div');
-      d.id = 'chz-first-veil';
-      d.setAttribute('aria-hidden', 'true');
-      d.innerHTML = '<div><div class="chz-fv-logo">CHIZEN</div><div class="chz-fv-sub">شيزن</div><div class="chz-fv-dot"></div></div>';
-      document.body.appendChild(d);
-      window.__chzFirstVeil = d;
+      '-webkit-text-fill-color:transparent;color:#ff5eb3;padding:4px 0}' +
+      '#chz-strict-gate .chz-sg-sub{font-size:11px;letter-spacing:.28em;color:rgba(255,255,255,.55);margin:6px 0 20px}' +
+      '#chz-strict-gate .chz-sg-icon{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;' +
+      'background:linear-gradient(135deg,rgba(255,94,179,.20),rgba(111,155,255,.20));border:1px solid rgba(255,255,255,.14);position:relative}' +
+      '#chz-strict-gate .chz-sg-icon:after{content:"";position:absolute;top:-8px;right:-8px;bottom:-8px;left:-8px;border-radius:50%;' +
+      'border:1px solid rgba(255,94,179,.35);animation:chzSgPulse 2.2s ease-out infinite}' +
+      '#chz-strict-gate .chz-sg-spin{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.16);border-top-color:#ff5eb3;' +
+      'animation:chzSgSpin .9s linear infinite;margin:0 auto}' +
+      '@keyframes chzSgSpin{to{transform:rotate(360deg)}}' +
+      '@keyframes chzSgPulse{0%{transform:scale(.9);opacity:.9}70%{transform:scale(1.16);opacity:0}100%{opacity:0}}' +
+      '#chz-strict-gate .chz-sg-title{font-size:19px;font-weight:800;color:#fff;margin:0 0 10px;line-height:1.55}' +
+      '#chz-strict-gate .chz-sg-text{font-size:13.5px;line-height:1.9;color:rgba(255,255,255,.74);margin:0 0 8px}' +
+      '#chz-strict-gate .chz-sg-note{display:inline-block;margin:4px 0 20px;font-size:11.5px;color:#ffd7ec;background:rgba(255,94,179,.12);' +
+      'border:1px solid rgba(255,94,179,.28);border-radius:999px;padding:5px 12px;line-height:1.7}' +
+      '#chz-strict-gate .chz-sg-btn{display:block;width:100%;border:0;border-radius:14px;padding:14px 16px;font-family:inherit;font-size:15px;' +
+      'font-weight:800;color:#fff;background:linear-gradient(135deg,#ec2a79,#7c3aed);box-shadow:0 10px 24px rgba(236,42,121,.35);cursor:pointer}' +
+      '#chz-strict-gate .chz-sg-btn:active{transform:scale(.98)}' +
+      '#chz-strict-gate .chz-sg-btn[disabled]{opacity:.55;cursor:default}' +
+      '#chz-strict-gate .chz-sg-status{min-height:18px;margin-top:12px;font-size:12px;color:rgba(255,255,255,.62);line-height:1.7}' +
+      '#chz-strict-gate .chz-sg-hide{display:none}' +
+      '@media (prefers-reduced-motion: reduce){#chz-strict-gate .chz-sg-icon:after,#chz-strict-gate .chz-sg-spin{animation:none}}';
+
+    function injectCss(){
+      if (document.getElementById('chz-strict-gate-css')) return;
+      var st = document.createElement('style');
+      st.id = 'chz-strict-gate-css';
+      st.textContent = CSS;
+      (document.head || document.documentElement).appendChild(st);
     }
-    window.__chzFirstVeilOff = function(){
-      var d = window.__chzFirstVeil || document.getElementById('chz-first-veil');
-      if (d && d.parentNode) d.parentNode.removeChild(d);
-      window.__chzFirstVeil = null;
-      var c = document.getElementById('chz-first-veil-css');
-      if (c && c.parentNode) c.parentNode.removeChild(c);
-    };
+
+    function iconOffline(){
+      return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff8fc6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M1.5 8.5a16 16 0 0 1 8-4.3"></path><path d="M22.5 8.5a16 16 0 0 0-4.1-2.7"></path>' +
+        '<path d="M5 12a11 11 0 0 1 3.2-1.6"></path><path d="M19 12a11 11 0 0 0-3.2-1.6"></path>' +
+        '<path d="M8.5 15.2A6.5 6.5 0 0 1 12 14a6.5 6.5 0 0 1 3.5 1.2"></path><path d="M12 18.5h.01"></path>' +
+        '<path d="M2 2l20 20"></path></svg>';
+    }
+
+    function mount(){
+      if (mounted) return;
+      injectCss();
+      var d = document.createElement('div');
+      d.id = 'chz-strict-gate';
+      d.setAttribute('role', 'alertdialog');
+      d.setAttribute('aria-modal', 'true');
+      d.setAttribute('aria-label', 'لا يمكن فتح التطبيق بدون إنترنت');
+      d.innerHTML =
+        '<div class="chz-sg-card">' +
+          '<div class="chz-sg-logo">CHIZEN</div>' +
+          '<div class="chz-sg-sub">شيزن</div>' +
+          '<div class="chz-sg-icon">' + iconOffline() + '</div>' +
+          '<h2 class="chz-sg-title" id="chz-sg-title">جارٍ التحقق من الإنترنت...</h2>' +
+          '<p class="chz-sg-text" id="chz-sg-text">نتأكد من وجود اتصال إنترنت فعلي قبل فتح التطبيق.</p>' +
+          '<span class="chz-sg-note">بعد فتح التطبيق يظل يعمل حتى لو انقطع الاتصال مؤقتاً</span>' +
+          '<button type="button" class="chz-sg-btn chz-sg-hide" id="chz-sg-retry">إعادة المحاولة</button>' +
+          '<div class="chz-sg-status" id="chz-sg-status"><div class="chz-sg-spin"></div></div>' +
+        '</div>';
+      (document.body || document.documentElement).appendChild(d);
+      rootEl = d;
+      titleEl = d.querySelector('#chz-sg-title');
+      textEl = d.querySelector('#chz-sg-text');
+      statusEl = d.querySelector('#chz-sg-status');
+      retryBtn = d.querySelector('#chz-sg-retry');
+      spinnerEl = d.querySelector('.chz-sg-spin');
+      retryBtn.addEventListener('click', function(){
+        if (probing) return;
+        retryBtn.disabled = true;
+        setChecking();
+        probe().then(function(ok){ if (!ok) retryBtn.disabled = false; });
+      });
+      try {
+        document.documentElement.style.overflow = 'hidden';
+        if (document.body) document.body.style.overflow = 'hidden';
+      } catch (e) {}
+      mounted = true;
+    }
+
+    function setChecking(){
+      if (titleEl) titleEl.textContent = 'جارٍ التحقق من الإنترنت...';
+      if (textEl) textEl.textContent = 'نتأكد من وجود اتصال إنترنت فعلي قبل فتح التطبيق.';
+      if (statusEl) statusEl.innerHTML = '<div class="chz-sg-spin"></div>';
+      if (retryBtn) retryBtn.classList.add('chz-sg-hide');
+    }
+
+    function showFailed(){
+      if (titleEl) titleEl.textContent = 'لا يمكن فتح التطبيق بدون إنترنت';
+      if (textEl) textEl.textContent = 'شيزن يحتاج اتصال إنترنت فعلياً عند التشغيل. وصِّل جهازك بالشبكة (واي فاي أو بيانات جوال) ثم أعد المحاولة.';
+      if (spinnerEl) spinnerEl.style.display = 'none';
+      if (statusEl) statusEl.textContent = 'لا يوجد اتصال فعلي — ستُعاد المحاولة تلقائياً...';
+      if (retryBtn) { retryBtn.classList.remove('chz-sg-hide'); retryBtn.disabled = false; }
+    }
+
+    function hideGate(){
+      if (!rootEl) return;
+      rootEl.classList.add('chz-sg-out');
+      try {
+        document.documentElement.style.overflow = '';
+        if (document.body) document.body.style.overflow = '';
+      } catch (e) {}
+      setTimeout(function(){
+        if (rootEl && rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
+        rootEl = null;
+      }, 320);
+    }
+
+    function onVerified(){
+      if (verified) return;
+      verified = true;
+      window.__CHZ_NET_OK = true;
+      if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+      if (statusEl) statusEl.innerHTML = '<b style="color:#7CFFB2">✅ تم التحقق من الاتصال</b>';
+      if (retryBtn) retryBtn.classList.add('chz-sg-hide');
+      setTimeout(hideGate, 260);
+      try { document.dispatchEvent(new Event('chz-net-ready')); } catch (e) {}
+    }
+
+    function fetchTimeout(url, opts, ms){
+      return new Promise(function(resolve, reject){
+        var done = false, ctrl = null, timer = null;
+        function finish(err, val){
+          if (done) return;
+          done = true;
+          if (timer) clearTimeout(timer);
+          if (err) reject(err); else resolve(val);
+        }
+        try {
+          if (window.AbortController) { ctrl = new AbortController(); opts.signal = ctrl.signal; }
+        } catch (e) {}
+        timer = setTimeout(function(){
+          try { if (ctrl) ctrl.abort(); } catch (e) {}
+          finish(new Error('timeout'));
+        }, ms || 6500);
+        try {
+          fetch(url, opts).then(function(r){ finish(null, r); }).catch(function(e){ finish(e); });
+        } catch (e) { finish(e); }
+      });
+    }
+
+    function getJson(url, ms){
+      return fetchTimeout(url, { cache: 'no-store', mode: 'cors', credentials: 'omit' }, ms).then(function(r){
+        return r.text().then(function(t){
+          var j = null;
+          try { j = JSON.parse(t); } catch (e) {}
+          return { status: r.status, ok: r.ok, json: j };
+        });
+      });
+    }
+
+    function pIpify(){
+      return getJson('https://api.ipify.org?format=json&z=' + Date.now(), 6500).then(function(r){
+        return !!(r.ok && r.json && /^[0-9a-f:.]{3,}$/i.test(String(r.json.ip || '').trim()));
+      }).catch(function(){ return false; });
+    }
+
+    function pIpwho(){
+      return getJson('https://ipwho.is/?fields=success,ip&z=' + Date.now(), 6500).then(function(r){
+        return !!(r.json && r.json.success !== false && r.json.ip && /^[0-9a-f:.]{3,}$/i.test(String(r.json.ip).trim()));
+      }).catch(function(){ return false; });
+    }
+
+    function pFirebase(){
+      return fetchTimeout('https://firestore.googleapis.com/v1/projects/cheezan-app/databases/(default)/documents/config/ai?key=' + FS_KEY + '&z=' + Date.now(),
+        { cache: 'no-store', mode: 'cors', credentials: 'omit' }, 7000).then(function(r){
+          return r.status > 0 && r.status < 600;
+        }).catch(function(){ return false; });
+    }
+
+    function probe(){
+      if (verified) return Promise.resolve(true);
+      if (probing) return Promise.resolve(false);
+      probing = true;
+      setChecking();
+      return Promise.all([pIpify(), pIpwho()]).then(function(res){
+        if (res[0] || res[1]) return true;
+        return pFirebase();
+      }).then(function(ok){
+        probing = false;
+        if (ok) { onVerified(); return true; }
+        showFailed();
+        return false;
+      }).catch(function(){
+        probing = false;
+        showFailed();
+        return false;
+      });
+    }
+
+    function startRetryLoop(){
+      if (retryTimer) clearInterval(retryTimer);
+      retryTimer = setInterval(function(){
+        if (verified) { clearInterval(retryTimer); retryTimer = null; return; }
+        if (probing) return;
+        probe();
+      }, 5000);
+    }
+
+    window.__chzNetProbe = probe;
+    window.__chzNetVerified = function(){ return verified; };
+
     mount();
-    // أمان: لو تعطّل سكربت البوابة لأي سبب لا نُبقي الشاشة محجوبة للأبد
-    setTimeout(function(){
-      if (document.getElementById('chz-offline-gate')) return;
-      if (document.getElementById('chz-first-veil')) window.__chzFirstVeilOff();
-    }, 20000);
-  }catch(e){}
+    // نبدأ الفحص فوراً (قبل اكتمال تحميل الصفحة) حتى لا يتأخر فتح التطبيق
+    probe().then(function(ok){ if (!ok) startRetryLoop(); });
+
+    window.addEventListener('online', function(){
+      if (verified || probing) return;
+      probe().then(function(ok){ if (!ok) startRetryLoop(); });
+    });
+  } catch (e) {}
 })();
 </script>
 
@@ -441,7 +627,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v80';
+  var VERSION = 'v81';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -488,6 +674,8 @@ window.addEventListener("error", function(e) {
 (function(){
   window.__chzAuthStarted = Date.now();
   window.__chzRedirect = function(why){
+    // لا نعيد تحميل الصفحة قبل تأكيد الإنترنت — البوابة الصارمة هي التي تتحكم بالعرض
+    if (!window.__CHZ_NET_OK) return;
     try { console.log('[auth-guard] redirect:', why); } catch(e){}
     try { sessionStorage.setItem('chz_return', 'home'); } catch(e){}
     window.location.replace('chizen.html');
@@ -27864,7 +28052,7 @@ mark(card.getAttribute('data-id'));
 })();
 </script>
 
-<script src="client/offline-gate.js?v=5"></script>
+<script src="client/offline-gate.js?v=6"></script>
 <script src="client/net-guard.js?v=1"></script>
 <script src="client/app-back.js?v=1"></script>
 <style id="chz-img-veil-css">

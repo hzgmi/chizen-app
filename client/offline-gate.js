@@ -20,8 +20,10 @@
     var gate = null;
     var probing = false;
     var retryTimer = null;
+    var strictExternal = !!window.__CHZ_STRICT_GATE;
 
     function isFirst() {
+      if (strictExternal) return false;
       try { return localStorage.getItem(KEY) !== '1'; } catch (e) { return true; }
     }
     function veilOff() {
@@ -358,6 +360,14 @@
     window.addEventListener('offline', function () {
       if (isFirst()) { show(); setStatus('انقطع الاتصال — أعد المحاولة.'); }
     });
+
+    // البوابة الصارمة تعمل داخل chizen.html نفسه (لا تعتمد على هذا الملف إطلاقاً).
+    // هنا نكتفي بطلب تحديد الموقع بعد نجاح فحص الإنترنت.
+    if (strictExternal) {
+      var onStrictReady = function () { setTimeout(maybeAskLocation, 700); };
+      if (window.__CHZ_NET_OK) onStrictReady();
+      else document.addEventListener('chz-net-ready', onStrictReady, { once: true });
+    }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
