@@ -627,7 +627,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v86';
+  var VERSION = 'v87';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -8689,7 +8689,7 @@ html:not([data-theme="light"]) .tvl-form select option {
 
 <!-- المنتجات -->
 <!-- البنر -->
-<div style="margin:15px; position:relative;">
+<div class="chz-hero-wrap">
   <div id="slides" style="position:relative; border-radius:16px; overflow:hidden; aspect-ratio:16/9;"></div>
   <div id="dots" style="display:flex; justify-content:center; gap:6px; margin-top:10px;"></div>
 </div>
@@ -11171,7 +11171,10 @@ body #sc-home .chz-badge { position: absolute; top: -5px; right: -5px; min-width
   function go(i){
     if (currentBanners.length === 0) return;
     idx = ((i % currentBanners.length) + currentBanners.length) % currentBanners.length;
-    slideEls.forEach(function(el, j){ el.style.opacity = (j === idx) ? 1 : 0; });
+    slideEls.forEach(function(el, j){
+      el.style.opacity = (j === idx) ? 1 : 0;
+      el.style.zIndex = (j === idx) ? 2 : 1;
+    });
     dotEls.forEach(function(el, j){ el.classList.toggle('active', j === idx); });
   }
   function start(){
@@ -11190,7 +11193,6 @@ body #sc-home .chz-badge { position: absolute; top: -5px; right: -5px; min-width
 
     slides.innerHTML = currentBanners.map(function(b, i){
       var url = b.img || '';
-      var sc = b.scale || 1;
       var px = (b.posX != null) ? b.posX : 50;
       var py = (b.posY != null) ? b.posY : 50;
       // preload with error handling
@@ -11202,7 +11204,7 @@ body #sc-home .chz-badge { position: absolute; top: -5px; right: -5px; min-width
         };
         testImg.src = url;
       }
-      return '<div class="v10img" data-i="' + i + '" style="position:absolute;inset:0;opacity:' + (i===0?'1':'0') + ';background-image:url(&quot;' + (url||'').replace(/&/g,'&amp;').replace(/"/g,'%22') + '&quot;);background-size:' + (sc*100) + '% auto;background-position:' + px + '% ' + py + '%;background-repeat:no-repeat;background-color:#111;transition:opacity 0.6s ease"></div>';
+      return '<div class="v10img" data-i="' + i + '" style="position:absolute;inset:0;opacity:' + (i===0?'1':'0') + ';background-image:url(&quot;' + (url||'').replace(/&/g,'&amp;').replace(/"/g,'%22') + '&quot;);background-size:cover;background-position:' + px + '% ' + py + '%;background-repeat:no-repeat;background-color:#12101f;transition:opacity 0.34s ease;will-change:opacity;backface-visibility:hidden"></div>';
     }).join('');
 
     dots.innerHTML = currentBanners.map(function(_, i){
@@ -11222,7 +11224,7 @@ body #sc-home .chz-badge { position: absolute; top: -5px; right: -5px; min-width
       slides.addEventListener('touchstart', function(e){ sx = e.touches[0].clientX; }, {passive:true});
       slides.addEventListener('touchend', function(e){
         var dx = e.changedTouches[0].clientX - sx;
-        if (Math.abs(dx) > 40) reset(idx + (dx < 0 ? 1 : -1));
+        if (Math.abs(dx) > 30) reset(idx + (dx < 0 ? 1 : -1));
       }, {passive:true});
     }
 
@@ -28795,6 +28797,57 @@ html[data-theme="light"] .profile-photo-btn{ border-color: #F5EFFF; }
   apply();
 })();
 </script>
+
+<style id="chz-hero-v12-css">
+/* ===== HERO BANNER — one sizing system for every phone ===== */
+body #sc-home .chz-hero-wrap{
+  position: relative !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 12px 15px 0 !important;
+  padding: 0 !important;
+}
+body #sc-home #slides{
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: 300px !important;
+  aspect-ratio: 16 / 9 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  background: #12101f !important;
+  transform: none !important;
+  transition: none !important;
+  contain: paint !important;
+  touch-action: pan-y !important;
+}
+body #sc-home #slides .v10img{
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+  background-color: #12101f !important;
+  transition: opacity .34s ease !important;
+  will-change: opacity;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+body #sc-home #dots{
+  margin-top: 8px !important;
+  min-height: 7px !important;
+}
+@media (max-width: 359px){
+  body #sc-home #slides{ border-radius: 14px !important; }
+}
+@media (min-width: 700px){
+  body #sc-home .chz-hero-wrap{ max-width: 570px !important; margin-left: auto !important; margin-right: auto !important; }
+}
+@media (max-height: 520px) and (orientation: landscape){
+  body #sc-home #slides{ max-height: 54vh !important; }
+}
+</style>
 
 </body>
 </html>
