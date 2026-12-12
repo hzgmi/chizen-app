@@ -8,6 +8,6 @@ apply from: 'capacitor.settings.gradle'
 // إن لم تكن موجودة (بناء ويب/بدون Flutter) يتم تجاهلها.
 def flutterGate = new File(rootDir, '../chizen_gate/.android/include_flutter.groovy')
 if (flutterGate.exists()) {
-    setBinding(new Binding(gradle, settings))
+    setBinding(new Binding([gradle: this]))
     evaluate(flutterGate)
 }
