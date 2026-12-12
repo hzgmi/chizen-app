@@ -627,7 +627,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v83';
+  var VERSION = 'v84';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -8568,16 +8568,16 @@ html:not([data-theme="light"]) .tvl-form select option {
 
 <!-- CHIZEN PRO HEADER -->
 
-<div class="chz-hdr">
+<div class="chz-hdr" id="chz-hdr">
   <!-- TOP BANNER -->
   
 
   <!-- MAIN HEADER -->
-  <div class="chz-main">
+  <div class="chz-main" id="chz-mainbar">
     
     <!-- RIGHT SIDE (Profile) - الاسم والصورة على اليمين -->
     <div class="chz-profile-group" onclick="APP.goTab('profile')">
-      <div class="chz-prof-avatar">
+      <div class="chz-prof-avatar" id="chz-av">
         <svg viewBox="0 0 24 24" fill="#fff"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       </div>
       <div class="chz-prof-txt">
@@ -8589,7 +8589,7 @@ html:not([data-theme="light"]) .tvl-form select option {
     <!-- CENTER (Logo + Text) -->
     <div class="chz-brand-group">
       <div class="chz-en-row">
-        <div class="chz-logo">
+        <div class="chz-logo" id="chz-hdr-logo">
           <img src="icons/icon-192.png?v=20261208" alt="C" onerror="this.style.display='none';this.parentElement.innerHTML='<span style=color:#fff;font-size:16px;font-weight:900;>C</span>';">
         </div>
         <span class="chz-en">CHIZEN</span>
@@ -10984,10 +10984,10 @@ body #sc-home #dots .v10dot.active {
 </style>
 
 <style id="chizen-header-v2-override">
-body #sc-home .chz-hdr { margin: 0 12px 16px; padding-top: calc(env(safe-area-inset-top, 0px) + 8px); position: relative; }
+body #sc-home .chz-hdr { margin: 0 12px 16px; padding-top: calc(env(safe-area-inset-top, 0px) + 8px); position: sticky; top: 0; z-index: 120; }
 body #sc-home .chz-banner { height: 32px; border-radius: 14px; overflow: hidden; position: relative; background: linear-gradient(90deg,#FF8A00 0%,#FF3D9A 30%,#7C3AED 65%,#2E5AFF 100%); box-shadow: 0 4px 14px rgba(255,61,154,0.22); margin-bottom: 10px; }
 body #sc-home .chz-banner::after { content:''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(180deg, rgba(255,255,255,0.15), transparent 55%); }
-body #sc-home .chz-main { height: 68px; padding: 8px 14px; border-radius: 20px; background: linear-gradient(135deg, rgba(46,90,255,0.92), rgba(124,58,237,0.92) 55%, rgba(255,61,154,0.92)); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: 0 8px 28px rgba(124,58,237,0.28), 0 1px 0 rgba(255,255,255,0.18) inset, 0 0 0 1px rgba(255,255,255,0.08); position: sticky; top: 0; z-index: 100; transition: height 0.25s ease, border-radius 0.25s ease, box-shadow 0.25s ease; }
+body #sc-home .chz-main { height: 68px; padding: 8px 14px; border-radius: 20px; background: linear-gradient(135deg, rgba(46,90,255,0.92), rgba(124,58,237,0.92) 55%, rgba(255,61,154,0.92)); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: 0 8px 28px rgba(124,58,237,0.28), 0 1px 0 rgba(255,255,255,0.18) inset, 0 0 0 1px rgba(255,255,255,0.08); position: relative; z-index: 1; height: var(--chz-hdr-h, 68px); transition: height .34s cubic-bezier(.22,.9,.28,1), border-radius .3s ease, box-shadow .3s ease; }
 /* v3 profile balance */
 body #sc-home .chz-prof-name { font-size: 14px; font-weight: 800; color: #fff !important; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -0.2px; display: block !important; text-shadow: 0 1px 3px rgba(0,0,0,0.35); }
 body #sc-home .chz-brand-group { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
@@ -11085,7 +11085,6 @@ body #sc-home #dots .dot.active {
   border-radius: 4px !important;
   background: linear-gradient(135deg, #FF3D9A, #7C3AED) !important;
 }
-html[data-theme="light"] body #sc-home .chz-main.chz-compact { box-shadow: 0 6px 24px rgba(124,58,237,0.18) !important; }
 html[data-theme="light"] body #sc-home .chz-prof-name { color: #1a1a2e !important; text-shadow: none !important; }
 html[data-theme="light"] body #sc-home .chz-prof-welcome { color: #6b7280 !important; }
 html[data-theme="light"] body #sc-home .chz-en { color: #ec2a79 !important; background: linear-gradient(135deg, #FF3D9A 0%, #A855F7 55%, #2E5AFF 100%) !important; -webkit-background-clip: text !important; background-clip: text !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; filter: drop-shadow(0 1px 3px rgba(255,61,154,0.35)); }
@@ -11097,7 +11096,6 @@ html[data-theme="light"] body #sc-home .chz-logo { background: rgba(124,58,237,0
 html[data-theme="light"] body #sc-home .chz-prof-avatar svg { fill: rgba(124,58,237,0.2) !important; stroke: #7c3aed !important; }
 html[data-theme="light"] body #sc-home .chz-icon-box svg { stroke: #7c3aed !important; }
 html[data-theme="light"] body #sc-home .chz-icon-box svg[fill="rgba(255,255,255,0.1)"] { fill: rgba(124,58,237,0.08) !important; }
-body #sc-home .chz-main.chz-compact { height: 56px; border-radius: 0 0 20px 20px; box-shadow: 0 6px 24px rgba(124,58,237,0.35); }
 body #sc-home .chz-profile-group { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 4px; border-radius: 14px; transition: background 0.2s ease; -webkit-tap-highlight-color: transparent; }
 body #sc-home .chz-profile-group:active { background: rgba(255,255,255,0.1); }
 body #sc-home .chz-prof-avatar { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; background: rgba(255,255,255,0.18); border: 1.5px solid rgba(255,255,255,0.4); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.3); }
@@ -11137,21 +11135,7 @@ body #sc-home .chz-badge { position: absolute; top: -5px; right: -5px; min-width
   body #sc-home .chz-icon-box { width: 40px; height: 40px; }
 }
 </style>
-<script>
-(function(){
-  var mainBar = null;
-  function check() {
-    if (!mainBar || !mainBar.isConnected) mainBar = document.querySelector('#sc-home .chz-main');
-    if (!mainBar) return;
-    var y = window.scrollY || document.documentElement.scrollTop || 0;
-    if (y > 30) mainBar.classList.add('chz-compact');
-    else mainBar.classList.remove('chz-compact');
-  }
-  window.addEventListener('scroll', check, {passive:true});
-  document.addEventListener('DOMContentLoaded', check);
-  setInterval(check, 500);
-})();
-</script>
+
 <script id="chz-banner-v10-js">
 (function(){
   var DEFAULT_BANNERS = [
@@ -28365,6 +28349,270 @@ html:not([data-theme="light"]) #bottom-nav.chz-bottom-nav-v64 {
 .screen { overscroll-behavior: contain; }
 </style>
 
+
+
+<style id="chz-hdr-pro-css">
+/* ================= CHIZEN HEADER PRO 2026 =================
+   - دائرة الصورة فقط (بلا اسم) + خط الشعار والأيقونات
+   - عند التمرير: الشريط ينسحب جزئياً، الشعار يصغر وينتقل لمكان الصورة،
+     النصوص العربية والإنجليزية تختفي، وتبقى الأيقونات ظاهرة
+   - البحث يصبح ثابتاً أسفل الهيدر
+   ========================================================= */
+body #sc-home .chz-hdr{
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 200 !important;
+  margin: 0 !important;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 6px !important;
+  background: #0a0e1a !important;
+  transition: background .25s ease !important;
+  contain: layout style;
+}
+html[data-theme="light"] body #sc-home .chz-hdr{ background: #F5EFFF !important; }
+body #sc-home .chz-hdr::after{
+  content:''; position:absolute; left:12px; right:12px; bottom:1px; height:1px;
+  background: linear-gradient(90deg, transparent, rgba(124,58,237,0.38), transparent);
+  opacity:0; transition: opacity .25s ease; pointer-events:none;
+}
+body #sc-home .chz-hdr.chz-min::after{ opacity:1; }
+
+body #sc-home .chz-hdr .chz-main{
+  height: 66px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  border-radius: 20px !important;
+  overflow: hidden !important;
+  display: grid !important;
+  grid-template-columns: auto minmax(0,1fr) auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: linear-gradient(135deg, #2E5AFF 0%, #7C3AED 52%, #FF3D9A 100%) !important;
+  box-shadow: 0 10px 26px -10px rgba(124,58,237,0.55), inset 0 1px 0 rgba(255,255,255,0.22) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: height .28s cubic-bezier(.22,.9,.28,1), border-radius .28s ease, box-shadow .28s ease !important;
+  contain: layout style;
+}
+html[data-theme="light"] body #sc-home .chz-hdr .chz-main{
+  background: linear-gradient(135deg, #E9EEFF 0%, #F4EEFF 52%, #FFEAF5 100%) !important;
+  box-shadow: 0 10px 26px -12px rgba(124,58,237,0.28), inset 0 1px 0 #ffffff !important;
+}
+body #sc-home .chz-hdr.chz-min .chz-main{
+  height: 52px !important;
+  border-radius: 16px !important;
+  box-shadow: 0 6px 16px -8px rgba(124,58,237,0.5), inset 0 1px 0 rgba(255,255,255,0.2) !important;
+}
+html[data-theme="light"] body #sc-home .chz-hdr.chz-min .chz-main{
+  box-shadow: 0 6px 16px -10px rgba(124,58,237,0.3), inset 0 1px 0 #ffffff !important;
+}
+
+/* ---------- دائرة الصورة (بلا اسم) ---------- */
+body #sc-home .chz-hdr .chz-profile-group{
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  gap: 0 !important; padding: 0 !important; margin: 0 !important;
+  min-width: 0 !important; width: auto !important;
+  background: transparent !important; border: none !important; box-shadow: none !important;
+  transition: opacity .2s ease, transform .28s cubic-bezier(.22,.9,.28,1) !important;
+  -webkit-tap-highlight-color: transparent;
+}
+body #sc-home .chz-hdr .chz-profile-group:active{ transform: scale(.94) !important; }
+body #sc-home .chz-hdr .chz-prof-avatar{
+  display: flex !important;
+  width: 42px !important; height: 42px !important;
+  border-radius: 50% !important;
+  background: rgba(255,255,255,0.18) !important;
+  border: 1.5px solid rgba(255,255,255,0.5) !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.3) !important;
+  overflow: hidden !important; flex-shrink: 0 !important;
+}
+body #sc-home .chz-hdr .chz-prof-avatar svg{ width: 20px !important; height: 20px !important; fill: #fff !important; stroke: none !important; }
+body #sc-home .chz-hdr .chz-prof-avatar.chz-has-photo{ background-image: var(--chz-av-img) !important; background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
+body #sc-home .chz-hdr .chz-prof-avatar.chz-has-photo svg{ display: none !important; }
+body #sc-home .chz-hdr .chz-prof-txt{ display: none !important; }
+body #sc-home .chz-hdr.chz-min .chz-profile-group{ opacity: 0 !important; transform: scale(.62) !important; pointer-events: none !important; }
+html[data-theme="light"] body #sc-home .chz-hdr .chz-prof-avatar{
+  background: rgba(124,58,237,0.10) !important; border-color: rgba(124,58,237,0.28) !important;
+  box-shadow: 0 4px 12px rgba(124,58,237,0.10), inset 0 1px 0 rgba(255,255,255,0.7) !important;
+}
+html[data-theme="light"] body #sc-home .chz-hdr .chz-prof-avatar svg{ fill: #7c3aed !important; stroke: none !important; }
+
+/* ---------- الأيقونات (تبقى دائماً) ---------- */
+body #sc-home .chz-hdr .chz-icons-group{
+  display: flex !important; align-items: center !important; gap: 8px !important; direction: rtl !important;
+}
+body #sc-home .chz-hdr .chz-icon-box{
+  width: 38px !important; height: 38px !important;
+  border-radius: 12px !important;
+  background: rgba(255,255,255,0.16) !important;
+  border: 1px solid rgba(255,255,255,0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  transition: width .28s ease, height .28s ease, background .15s ease, transform .15s ease !important;
+}
+body #sc-home .chz-hdr .chz-icon-box:active{ transform: scale(.92) !important; background: rgba(255,255,255,0.24) !important; }
+body #sc-home .chz-hdr .chz-icon-box svg{ width: 18px !important; height: 18px !important; }
+html[data-theme="light"] body #sc-home .chz-hdr .chz-icon-box{
+  background: rgba(124,58,237,0.08) !important; border-color: rgba(124,58,237,0.16) !important; box-shadow: none !important;
+}
+html[data-theme="light"] body #sc-home .chz-hdr .chz-icon-box svg{ stroke: #6D28D9 !important; }
+
+/* ---------- الشعار والكتابة ---------- */
+body #sc-home .chz-hdr .chz-brand-group{
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+  gap: 1px !important; overflow: visible !important; min-width: 0 !important; height: auto !important;
+}
+body #sc-home .chz-hdr .chz-en-row{
+  display: flex !important; align-items: center !important; gap: 6px !important;
+  direction: rtl !important; margin: 0 !important; overflow: visible !important;
+}
+body #sc-home .chz-hdr .chz-logo{
+  width: 34px !important; height: 34px !important;
+  border-radius: 10px !important;
+  background: #0A1028 !important;
+  border: 1px solid rgba(255,255,255,0.3) !important;
+  overflow: hidden !important;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.25) !important;
+  z-index: 3;
+  will-change: transform;
+  transition: transform .32s cubic-bezier(.22,.9,.28,1), border-radius .28s ease, box-shadow .28s ease !important;
+}
+body #sc-home .chz-hdr .chz-logo img{ width:100% !important; height:100% !important; object-fit: cover !important; display:block !important; }
+body #sc-home .chz-hdr.chz-min .chz-logo{
+  transform: translate(var(--chz-dx, 0px), var(--chz-dy, 0px)) scale(var(--chz-lscale, 1.235)) !important;
+  border-radius: 50% !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2), 0 0 0 1.5px rgba(255,255,255,0.5) !important;
+}
+html[data-theme="light"] body #sc-home .chz-hdr .chz-logo{ background: rgba(124,58,237,0.1) !important; border-color: rgba(124,58,237,0.2) !important; }
+html[data-theme="light"] body #sc-home .chz-hdr.chz-min .chz-logo{ box-shadow: 0 4px 12px rgba(124,58,237,0.18), 0 0 0 1.5px rgba(124,58,237,0.25) !important; }
+
+body #sc-home .chz-hdr .chz-en,
+body #sc-home .chz-hdr .chz-ar,
+body #sc-home .chz-hdr .chz-tag{
+  transition: opacity .18s ease, transform .28s cubic-bezier(.22,.9,.28,1) !important;
+}
+body #sc-home .chz-hdr.chz-min .chz-en,
+body #sc-home .chz-hdr.chz-min .chz-ar,
+body #sc-home .chz-hdr.chz-min .chz-tag{
+  opacity: 0 !important;
+  transform: translateY(-6px) !important;
+}
+
+/* ---------- البحث يثبت أسفل الهيدر ---------- */
+body #sc-home .search-wrapper{
+  position: sticky !important;
+  top: calc(env(safe-area-inset-top, 0px) + 66px) !important;
+  z-index: 150 !important;
+  margin: 0 !important;
+  padding: 8px 0 6px !important;
+  transition: background .18s ease, box-shadow .18s ease;
+}
+html.chz-native body #sc-home .search-wrapper{ top: 66px !important; }
+body #sc-home .search-wrapper .smart-search-container{ padding: 0 14px !important; margin: 0 !important; }
+body #sc-home .search-wrapper.chz-stuck{ background: #0a0e1a !important; box-shadow: 0 12px 18px -16px rgba(0,0,0,0.6); }
+html[data-theme="light"] body #sc-home .search-wrapper.chz-stuck{ background: #F5EFFF !important; box-shadow: 0 12px 18px -18px rgba(80,60,160,0.35); }
+body #sc-home .search-wrapper.chz-stuck .ss-wrapper{ box-shadow: 0 6px 18px rgba(106,27,154,0.10) !important; }
+
+/* إلغاء حركات القياس */
+body #sc-home .chz-hdr.chz-noanim,
+body #sc-home .chz-hdr.chz-noanim *{ transition: none !important; animation: none !important; }
+
+@media (max-width: 359px){
+  body #sc-home .chz-hdr .chz-main{ height: 60px !important; }
+  body #sc-home .chz-hdr.chz-min .chz-main{ height: 50px !important; }
+  body #sc-home .chz-hdr .chz-prof-avatar{ width: 38px !important; height: 38px !important; }
+  body #sc-home .chz-hdr .chz-logo{ width: 30px !important; height: 30px !important; }
+  body #sc-home .chz-hdr .chz-icon-box{ width: 34px !important; height: 34px !important; }
+  body #sc-home .search-wrapper{ top: calc(env(safe-area-inset-top, 0px) + 64px) !important; }
+  html.chz-native body #sc-home .search-wrapper{ top: 64px !important; }
+}
+</style>
+
+<script id="chz-hdr-pro-js">
+(function(){
+  'use strict';
+  var hdr  = document.getElementById('chz-hdr');
+  var sc   = document.getElementById('sc-home');
+  if(!hdr || !sc) return;
+  var wrap = sc.querySelector('.search-wrapper');
+  var min  = false, raf = 0, lastW = -1;
+
+  function measure(){
+    var av   = hdr.querySelector('.chz-prof-avatar');
+    var logo = hdr.querySelector('.chz-en-row .chz-logo');
+    if(!av || !logo) return;
+    var was = hdr.classList.contains('chz-min');
+    if(was){ hdr.classList.add('chz-noanim'); hdr.classList.remove('chz-min'); }
+    void hdr.offsetWidth;
+    var a = av.getBoundingClientRect();
+    var l = logo.getBoundingClientRect();
+    if(a.width > 0 && l.width > 0){
+      var dx = (a.left + a.width / 2) - (l.left + l.width / 2);
+      var dy = (a.top + a.height / 2) - (l.top + l.height / 2);
+      var s  = a.width / l.width;
+      hdr.style.setProperty('--chz-dx', dx.toFixed(2) + 'px');
+      hdr.style.setProperty('--chz-dy', dy.toFixed(2) + 'px');
+      hdr.style.setProperty('--chz-lscale', s.toFixed(3));
+    }
+    if(was){ hdr.classList.add('chz-min'); hdr.classList.remove('chz-noanim'); }
+  }
+
+  function apply(){
+    raf = 0;
+    var y = sc.scrollTop || 0;
+    var wantMin = min ? (y >= 8) : (y > 24);
+    var isMin = hdr.classList.contains('chz-min');
+    var hb = hdr.getBoundingClientRect().bottom;
+    var wr = wrap ? wrap.getBoundingClientRect() : null;
+    var stuck = !!(wrap && (wantMin || isMin) && wr && wr.top <= hb + 2);
+    if(wantMin !== isMin) hdr.classList.toggle('chz-min', wantMin);
+    min = wantMin;
+    if(wrap) wrap.classList.toggle('chz-stuck', stuck);
+  }
+  function onScroll(){ if(!raf) raf = requestAnimationFrame(apply); }
+
+  sc.addEventListener('scroll', onScroll, {passive:true});
+  window.addEventListener('resize', function(){ measure(); onScroll(); }, {passive:true});
+  window.addEventListener('orientationchange', function(){ setTimeout(function(){ measure(); apply(); }, 260); });
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden){ measure(); apply(); } });
+  if(document.fonts && document.fonts.ready){ document.fonts.ready.then(function(){ measure(); apply(); }); }
+  if(window.ResizeObserver){
+    new ResizeObserver(function(){
+      var w = hdr.getBoundingClientRect().width;
+      if(w > 0 && Math.abs(w - lastW) > 1){ lastW = w; measure(); onScroll(); }
+    }).observe(hdr);
+  }
+  setTimeout(measure, 50);
+  setTimeout(function(){ measure(); apply(); }, 700);
+  setTimeout(function(){ measure(); apply(); }, 1600);
+  function syncAvatar(){
+    var av = document.getElementById('chz-av');
+    if(!av) return;
+    var url = '';
+    try {
+      var u = (window.FB && FB.currentUser) ? FB.currentUser : null;
+      url = (u && u.photoURL) ? u.photoURL : '';
+      if(!url){ var au = (window.APP && APP.state && APP.state.user) || null; url = (au && (au.photo || au.photoURL)) ? (au.photo || au.photoURL) : ''; }
+    } catch(e){}
+    if(url && /^https?:/i.test(url)){
+      if(av.getAttribute('data-img') !== url){
+        av.style.setProperty('--chz-av-img', 'url("' + url.replace(/"/g, '%22') + '")');
+        av.setAttribute('data-img', url);
+        av.classList.add('chz-has-photo');
+      }
+    } else if(av.classList.contains('chz-has-photo')){
+      av.classList.remove('chz-has-photo');
+      av.removeAttribute('data-img');
+      av.style.removeProperty('--chz-av-img');
+    }
+  }
+  setInterval(syncAvatar, 2000);
+  setTimeout(syncAvatar, 600);
+
+  window.chzHeaderRefresh = function(){ measure(); apply(); };
+  measure();
+  apply();
+})();
+</script>
 
 </body>
 </html>
