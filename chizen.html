@@ -627,7 +627,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v84';
+  var VERSION = 'v85';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -8596,6 +8596,10 @@ html:not([data-theme="light"]) .tvl-form select option {
       </div>
       <div class="chz-ar" data-i18n="brand.ar" data-i18n-ar="شيزن">شيزن</div>
       <div class="chz-tag" data-i18n="brand.slogan" data-i18n-ar="تسوق شامل_لحياة أجمل">تسوق شامل_لحياة أجمل</div>
+      <button type="button" class="chz-mini-search" id="chz-mini-search" aria-label="بحث">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <span class="chz-mini-ph" data-i18n="home.search" data-i18n-ar="ابحث عن منتج، علامة تجارية...">ابحث عن منتج، علامة تجارية...</span>
+      </button>
     </div>
 
     <!-- LEFT SIDE (Icons) - الأيقونات على اليسار -->
@@ -9786,10 +9790,14 @@ html:not([data-theme="light"]) .tvl-form select option {
       <!-- بطاقة المستخدم -->
       <div class="profile-hero">
         <div class="profile-avatar-wrap">
-          <div class="profile-avatar" id="prof-av">U</div>
-          <button class="profile-edit-btn" onclick="APP.editProfile()">
+          <div class="profile-avatar" id="prof-av" onclick="APP.changePhoto()" role="button" title="تغيير الصورة">U</div>
+          <button class="profile-edit-btn" onclick="APP.editProfile()" title="تعديل الاسم">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           </button>
+          <button class="profile-photo-btn" onclick="APP.changePhoto()" title="تغيير الصورة">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          </button>
+          <input type="file" id="prof-photo-file" accept="image/*" class="chz-file-hide" onchange="APP.handlePhotoPick(this)">
         </div>
         <div class="profile-name" id="prof-n">User</div>
         <div class="profile-email" id="prof-e">user@example.com</div>
@@ -11795,10 +11803,15 @@ var APP={
     if (!isAnonymous && window.FB && FB.syncUserProfile) {
       FB.syncUserProfile(u).then(function(p){
         var nm = p && String(p.name || '').trim();
-        if (nm && nm.indexOf('@') === -1 && self.state.user && !self.state.user.isGuest) {
-          self.state.user.name = nm;
-          try { self.updateUserUI(); self.saveState(); } catch(e) {}
+        var ph = p && (p.photo || p.avatar);
+        var changed = false;
+        if (ph && /^(data:image\/|https?:)/i.test(ph) && self.state.user && !self.state.user.isGuest) {
+          self.state.user.photo = ph; changed = true;
         }
+        if (nm && nm.indexOf('@') === -1 && self.state.user && !self.state.user.isGuest) {
+          self.state.user.name = nm; changed = true;
+        }
+        if (changed) { try { self.updateUserUI(); self.saveState(); } catch(e) {} }
       }).catch(function(){});
     }
     // [FCM] onUserReady hook — استعادة التوكن وحفظه بعد الدخول
@@ -11823,7 +11836,7 @@ var APP={
         setTimeout(loadProducts, 50); // 50ms بدلاً من 500ms
         return;
       }
-      FB.getUserProfile().then(function(p){if(p&&p.loyaltyPoints)self.state.loyaltyPoints=p.loyaltyPoints;self.updateLoyalty();var nm=p&&(p.name||p.fullName);var authNm=String(u.displayName||'').trim();var emailLocal=String(u.email||'').toLowerCase().split('@')[0];var badNm=nm&&(String(nm).indexOf('@')>-1||String(nm).toLowerCase()===emailLocal);if((!nm||badNm)&&authNm){nm=authNm;try{FB.saveUserProfile({name:authNm});}catch(e){}}if(nm&&self.state.user&&!self.state.user.isGuest){self.state.user.name=nm;try{self.updateUserUI()}catch(e){}}});
+      FB.getUserProfile().then(function(p){if(p&&p.loyaltyPoints)self.state.loyaltyPoints=p.loyaltyPoints;self.updateLoyalty();var ph=p&&(p.photo||p.avatar);if(ph&&/^(data:image\/|https?:)/i.test(ph)&&self.state.user&&!self.state.user.isGuest){self.state.user.photo=ph;try{self.updateUserUI();}catch(e){}}var nm=p&&(p.name||p.fullName);var authNm=String(u.displayName||'').trim();var emailLocal=String(u.email||'').toLowerCase().split('@')[0];var badNm=nm&&(String(nm).indexOf('@')>-1||String(nm).toLowerCase()===emailLocal);if((!nm||badNm)&&authNm){nm=authNm;try{FB.saveUserProfile({name:authNm});}catch(e){}}if(nm&&self.state.user&&!self.state.user.isGuest){self.state.user.name=nm;try{self.updateUserUI()}catch(e){}}});
       FB.listenToProducts(function(d){
         self.products = d || [];
         self.renderProducts();
@@ -11895,7 +11908,22 @@ var APP={
     var n=document.getElementById('home-user');if(n)n.textContent=u.name;
     var pn=document.getElementById('prof-n');if(pn)pn.textContent=u.name;
     var pe=document.getElementById('prof-e');if(pe)pe.textContent=u.email;
-    var pa=document.getElementById('prof-av');if(pa)pa.textContent=u.name.charAt(0);
+    var pa=document.getElementById('prof-av');
+    if(pa){
+      var ph=u.photo||u.photoURL||'';
+      if(ph && /^(data:image\/|https?:)/i.test(ph)){
+        var cssUrl='url("'+String(ph).replace(/"/g,'%22')+'")';
+        pa.textContent='';
+        pa.style.setProperty('--chz-av-img',cssUrl);
+        pa.style.backgroundImage=cssUrl;
+        pa.classList.add('chz-has-photo');
+      }else{
+        pa.textContent=(u.name||'U').charAt(0);
+        pa.classList.remove('chz-has-photo');
+        pa.style.removeProperty('--chz-av-img');
+        pa.style.backgroundImage='';
+      }
+    }
   },
   
   updateLoyalty:function(){
@@ -14265,6 +14293,50 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     });
   },
   
+  changePhoto:function(){
+    var f=document.getElementById('prof-photo-file');
+    if(f){ f.value=''; f.click(); }
+    else this.toast('تعذّر فتح الصور','err');
+  },
+
+  handlePhotoPick:function(input){
+    var self=this;
+    var file=input && input.files && input.files[0];
+    if(!file) return;
+    if(!/^image\//i.test(file.type||'')){ self.toast('اختر صورة صالحة','err'); return; }
+    if(file.size > 12*1024*1024){ self.toast('الصورة كبيرة جداً','err'); return; }
+    var reader=new FileReader();
+    reader.onload=function(ev){
+      var img=new Image();
+      img.onload=function(){
+        try{
+          var S=384, c=document.createElement('canvas'); c.width=S; c.height=S;
+          var ctx=c.getContext('2d');
+          var side=Math.min(img.width,img.height)||S;
+          var sx=Math.max(0,(img.width-side)/2), sy=Math.max(0,(img.height-side)/2);
+          ctx.drawImage(img,sx,sy,side,side,0,0,S,S);
+          var data=c.toDataURL('image/jpeg',0.82);
+          self.applyUserPhoto(data);
+          if(window.FB&&FB.ready&&FB.currentUser&&!FB.currentUser.isAnonymous&&FB.saveUserProfile){
+            Promise.resolve(FB.saveUserProfile({avatar:data})).then(function(){self.toast('✓ تم حفظ الصورة','suc');}).catch(function(){self.toast('حُفظت محلياً فقط','err');});
+          } else { self.toast('✓ حُفظت الصورة','suc'); }
+        }catch(e){ self.toast('تعذّر معالجة الصورة','err'); }
+      };
+      img.onerror=function(){ self.toast('تعذّر قراءة الصورة','err'); };
+      img.src=ev.target.result;
+    };
+    reader.onerror=function(){ self.toast('تعذّر قراءة الملف','err'); };
+    reader.readAsDataURL(file);
+  },
+
+  applyUserPhoto:function(data){
+    if(!this.state.user) this.state.user={name:'مستخدم',email:'',isGuest:false};
+    this.state.user.photo=data||'';
+    try{ this.saveState(); }catch(e){}
+    this.updateUserUI();
+    if(window.chzAvatarRefresh){ try{ window.chzAvatarRefresh(); }catch(e){} }
+  },
+
   deleteAccount:function(){
     var self=this;
     this.showConfirm('حذف الحساب نهائياً؟','⚠️ لا يمكن الرجوع',function(ok){
@@ -23523,6 +23595,7 @@ window.__showLoginModal = function(actionLabel, pendingAction){
     if (hookSearchInput() || tries > 40) clearInterval(interval);
   }, 500);
   
+  window.__chzOpenSearch = open;
   console.log("[v340] search overlay ready");
 })();
 </script>
@@ -28431,7 +28504,7 @@ body #sc-home .chz-hdr .chz-prof-avatar.chz-has-photo svg{ display: none !import
 body #sc-home .chz-hdr .chz-prof-txt{ display: none !important; }
 body #sc-home .chz-hdr.chz-min .chz-profile-group{ opacity: 0 !important; transform: scale(.62) !important; pointer-events: none !important; }
 html[data-theme="light"] body #sc-home .chz-hdr .chz-prof-avatar{
-  background: rgba(124,58,237,0.10) !important; border-color: rgba(124,58,237,0.28) !important;
+  background-color: rgba(124,58,237,0.10) !important; border-color: rgba(124,58,237,0.28) !important;
   box-shadow: 0 4px 12px rgba(124,58,237,0.10), inset 0 1px 0 rgba(255,255,255,0.7) !important;
 }
 html[data-theme="light"] body #sc-home .chz-hdr .chz-prof-avatar svg{ fill: #7c3aed !important; stroke: none !important; }
@@ -28511,6 +28584,61 @@ body #sc-home .search-wrapper .smart-search-container{ padding: 0 14px !importan
 body #sc-home .search-wrapper.chz-stuck{ background: #0a0e1a !important; box-shadow: 0 12px 18px -16px rgba(0,0,0,0.6); }
 html[data-theme="light"] body #sc-home .search-wrapper.chz-stuck{ background: #F5EFFF !important; box-shadow: 0 12px 18px -18px rgba(80,60,160,0.35); }
 body #sc-home .search-wrapper.chz-stuck .ss-wrapper{ box-shadow: 0 6px 18px rgba(106,27,154,0.10) !important; }
+/* البحث ينتقل إلى فراغ الهيدر عند الطي */
+body #sc-home .search-wrapper.chz-inhdr{
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-10px);
+}
+body #sc-home .search-wrapper{ transition: opacity .16s ease, transform .22s cubic-bezier(.22,.9,.28,1), background .18s ease, box-shadow .18s ease; }
+
+/* ---------- بحث مصغّر داخل فراغ الهيدر المطوي ---------- */
+body #sc-home .chz-hdr .chz-brand-group{ position: relative !important; }
+body #sc-home .chz-hdr .chz-mini-search{
+  position: absolute !important;
+  top: 50% !important;
+  left: 0 !important; right: 0 !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  display: flex !important; align-items: center !important; gap: 7px !important;
+  border: 1px solid rgba(255,255,255,0.3) !important;
+  border-radius: 12px !important;
+  background: rgba(255,255,255,0.17) !important;
+  color: #fff !important;
+  font-family: inherit !important;
+  cursor: pointer !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-50%) scale(.94) !important;
+  transition: opacity .2s ease, transform .28s cubic-bezier(.22,.9,.28,1), background .15s ease !important;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 2;
+}
+body #sc-home .chz-hdr.chz-min .chz-mini-search{
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: translateY(-50%) scale(1) !important;
+}
+body #sc-home .chz-hdr .chz-mini-search:active{ background: rgba(255,255,255,0.28) !important; }
+body #sc-home .chz-hdr .chz-mini-search svg{ width: 15px !important; height: 15px !important; flex: 0 0 auto; opacity: .95; }
+body #sc-home .chz-hdr .chz-mini-ph{
+  font-size: 11.5px !important; font-weight: 700 !important; color: #fff !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+  opacity: .92; direction: rtl;
+}
+html[data-theme="light"] body #sc-home .chz-hdr .chz-mini-search{
+  background: rgba(124,58,237,0.08) !important; border-color: rgba(124,58,237,0.18) !important;
+}
+html[data-theme="light"] body #sc-home .chz-hdr .chz-mini-search svg{ stroke: #6D28D9 !important; }
+html[data-theme="light"] body #sc-home .chz-hdr .chz-mini-search .chz-mini-ph{ color: #4c1d95 !important; }
+/* الزائر بلا صورة: نُبقي البحث الثابت ونُخفي بحث الهيدر */
+body.chz-is-guest #sc-home .chz-hdr .chz-mini-search,
+body.chz-guest #sc-home .chz-hdr .chz-mini-search{ display: none !important; }
+body.chz-is-guest #sc-home .search-wrapper.chz-inhdr,
+body.chz-guest #sc-home .search-wrapper.chz-inhdr{
+  opacity: 1 !important; pointer-events: auto !important; transform: none !important;
+}
 
 /* إلغاء حركات القياس */
 body #sc-home .chz-hdr.chz-noanim,
@@ -28522,8 +28650,43 @@ body #sc-home .chz-hdr.chz-noanim *{ transition: none !important; animation: non
   body #sc-home .chz-hdr .chz-prof-avatar{ width: 38px !important; height: 38px !important; }
   body #sc-home .chz-hdr .chz-logo{ width: 30px !important; height: 30px !important; }
   body #sc-home .chz-hdr .chz-icon-box{ width: 34px !important; height: 34px !important; }
+  body #sc-home .chz-hdr .chz-mini-search{ height: 30px !important; padding: 0 9px !important; gap: 5px !important; border-radius: 10px !important; }
+  body #sc-home .chz-hdr .chz-mini-search svg{ width: 13px !important; height: 13px !important; }
+  body #sc-home .chz-hdr .chz-mini-ph{ display: none !important; }
+  body #sc-home .chz-hdr .chz-mini-search::after{ content: 'بحث'; font-size: 10.5px; font-weight: 800; }
   body #sc-home .search-wrapper{ top: calc(env(safe-area-inset-top, 0px) + 64px) !important; }
   html.chz-native body #sc-home .search-wrapper{ top: 64px !important; }
+}
+</style>
+
+<style id="chz-photo-css">
+/* ================= CHIZEN PROFILE PHOTO ================= */
+#prof-av{
+  cursor: pointer;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  overflow: hidden;
+}
+#prof-av.chz-has-photo{ color: transparent !important; }
+#prof-av.chz-has-photo::first-letter{ color: transparent; }
+.profile-photo-btn{
+  position: absolute; bottom: 0; right: 0;
+  width: 32px; height: 32px; border-radius: 50%;
+  background: linear-gradient(135deg, #2E5AFF, #7C3AED);
+  border: 3px solid #02051b; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 12px rgba(46,90,255,0.45);
+  transition: transform .2s;
+  z-index: 2;
+}
+.profile-photo-btn:active{ transform: scale(.9); }
+.profile-photo-btn svg{ width: 15px; height: 15px; color: #fff; }
+html[data-theme="light"] .profile-photo-btn{ border-color: #F5EFFF; }
+.chz-file-hide{ display: none !important; }
+@media (max-width: 400px){
+  .profile-photo-btn{ width: 28px; height: 28px; }
+  .profile-photo-btn svg{ width: 13px; height: 13px; }
 }
 </style>
 
@@ -28566,7 +28729,7 @@ body #sc-home .chz-hdr.chz-noanim *{ transition: none !important; animation: non
     var stuck = !!(wrap && (wantMin || isMin) && wr && wr.top <= hb + 2);
     if(wantMin !== isMin) hdr.classList.toggle('chz-min', wantMin);
     min = wantMin;
-    if(wrap) wrap.classList.toggle('chz-stuck', stuck);
+    if(wrap){ wrap.classList.toggle('chz-stuck', stuck); wrap.classList.toggle('chz-inhdr', wantMin); }
   }
   function onScroll(){ if(!raf) raf = requestAnimationFrame(apply); }
 
@@ -28584,16 +28747,28 @@ body #sc-home .chz-hdr.chz-noanim *{ transition: none !important; animation: non
   setTimeout(measure, 50);
   setTimeout(function(){ measure(); apply(); }, 700);
   setTimeout(function(){ measure(); apply(); }, 1600);
+
+  var miniSearch = document.getElementById('chz-mini-search');
+  if(miniSearch) miniSearch.addEventListener('click', function(){
+    if(typeof window.__chzOpenSearch === 'function'){ window.__chzOpenSearch(); return; }
+    var si = document.getElementById('search-in');
+    if(si) si.click();
+  });
+
   function syncAvatar(){
     var av = document.getElementById('chz-av');
     if(!av) return;
     var url = '';
     try {
-      var u = (window.FB && FB.currentUser) ? FB.currentUser : null;
-      url = (u && u.photoURL) ? u.photoURL : '';
-      if(!url){ var au = (window.APP && APP.state && APP.state.user) || null; url = (au && (au.photo || au.photoURL)) ? (au.photo || au.photoURL) : ''; }
+      var au = (window.APP && APP.state && APP.state.user) || null;
+      url = (au && au.photo) ? au.photo : '';
+      if(!url){
+        var u = (window.FB && FB.currentUser) ? FB.currentUser : null;
+        url = (u && u.photoURL) ? u.photoURL : '';
+      }
+      if(!url && au) url = au.photoURL || '';
     } catch(e){}
-    if(url && /^https?:/i.test(url)){
+    if(url && /^(https?:|data:image\/)/i.test(url)){
       if(av.getAttribute('data-img') !== url){
         av.style.setProperty('--chz-av-img', 'url("' + url.replace(/"/g, '%22') + '")');
         av.setAttribute('data-img', url);
@@ -28607,6 +28782,7 @@ body #sc-home .chz-hdr.chz-noanim *{ transition: none !important; animation: non
   }
   setInterval(syncAvatar, 2000);
   setTimeout(syncAvatar, 600);
+  window.chzAvatarRefresh = syncAvatar;
 
   window.chzHeaderRefresh = function(){ measure(); apply(); };
   measure();
