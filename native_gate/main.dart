@@ -15,9 +15,9 @@ void main() {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF080614),
-    systemNavigationBarIconBrightness: Brightness.light,
+    statusBarIconBrightness: Brightness.dark,
+    systemNavigationBarColor: Color(0xFFF8FAFC),
+    systemNavigationBarIconBrightness: Brightness.dark,
   ));
   runApp(const ChizenGateApp());
 }
@@ -31,12 +31,12 @@ class ChizenGateApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'CHIZEN',
       theme: ThemeData(
-        brightness: Brightness.dark,
+        brightness: Brightness.light,
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF080614),
+        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFFEC2A79),
-          brightness: Brightness.dark,
+          brightness: Brightness.light,
         ),
       ),
       home: const GateScreen(),
@@ -251,27 +251,17 @@ class _Brand extends StatelessWidget {
             shaderCallback: (bounds) => const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFFFF5EB3), Color(0xFFB06BFF), Color(0xFF6F9BFF)],
+              colors: [Color(0xFFEC2A79), Color(0xFF8B5CF6), Color(0xFF2563EB)],
             ).createShader(bounds),
             child: const Text(
               'CHIZEN',
               style: TextStyle(
-                fontSize: 36,
+                fontSize: 34,
                 fontWeight: FontWeight.w900,
-                letterSpacing: 9,
+                letterSpacing: 8,
                 color: Colors.white,
                 height: 1,
               ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'شيزن',
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: 10,
-              color: Color(0x8AFFFFFF),
-              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -285,28 +275,14 @@ class _CheckingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SizedBox(
-          width: 34,
-          height: 34,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.4,
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFFF7CC0)),
-            backgroundColor: Color(0x29FFFFFF),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          'جارٍ التحقق من الاتصال',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: Colors.white.withValues(alpha: 0.78),
-          ),
-        ),
-      ],
+    return const SizedBox(
+      width: 30,
+      height: 30,
+      child: CircularProgressIndicator(
+        strokeWidth: 2.4,
+        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFEC2A79)),
+        backgroundColor: Color(0x140F172A),
+      ),
     );
   }
 }
@@ -329,11 +305,11 @@ class _FailedView extends StatelessWidget {
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0x33FF5EB3), Color(0x337C9BFF)],
+              colors: [Color(0xFFFCE7F3), Color(0xFFEDE9FE)],
             ),
-            border: Border.all(color: const Color(0x24FFFFFF)),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          child: const Icon(Icons.wifi_off_rounded, color: Color(0xFFFF9AD0), size: 32),
+          child: const Icon(Icons.wifi_off_rounded, color: Color(0xFFEC2A79), size: 32),
         ),
         const SizedBox(height: 22),
         const Text(
@@ -341,17 +317,17 @@ class _FailedView extends StatelessWidget {
           style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w800,
-            color: Colors.white,
+            color: Color(0xFF0F172A),
             height: 1.5,
           ),
         ),
         const SizedBox(height: 8),
-        Text(
+        const Text(
           'تحقق من الشبكة ثم أعد المحاولة',
           style: TextStyle(
             fontSize: 13,
             height: 1.7,
-            color: Colors.white.withValues(alpha: 0.55),
+            color: Color(0xFF64748B),
           ),
         ),
         const SizedBox(height: 24),
@@ -378,7 +354,7 @@ class _GradientButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           gradient: const LinearGradient(colors: [Color(0xFFEC2A79), Color(0xFF7C3AED)]),
           boxShadow: const [
-            BoxShadow(color: Color(0x4DEC2A79), blurRadius: 22, offset: Offset(0, 9)),
+            BoxShadow(color: Color(0x33EC2A79), blurRadius: 22, offset: Offset(0, 9)),
           ],
         ),
         child: Material(
@@ -413,14 +389,14 @@ class _Backdrop extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(-0.8, -1.1),
           radius: 1.2,
-          colors: [Color(0xFF2A1350), Color(0xFF120A26), Color(0xFF080614)],
+          colors: [Color(0xFFFFFFFF), Color(0xFFF4F6FB), Color(0xFFEEF1F7)],
           stops: [0, 0.45, 1],
         ),
       ),
       child: Stack(
         children: [
-          Positioned(top: -90, left: -70, child: _Glow(color: Color(0x33FF5EB3), size: 260)),
-          Positioned(bottom: -120, right: -90, child: _Glow(color: Color(0x267C9BFF), size: 300)),
+          Positioned(top: -90, left: -70, child: _Glow(color: Color(0x1FFF5EB3), size: 260)),
+          Positioned(bottom: -120, right: -90, child: _Glow(color: Color(0x1F7C9BFF), size: 300)),
         ],
       ),
     );
