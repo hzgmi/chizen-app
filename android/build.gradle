@@ -21,6 +21,13 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // مستودع محرك Flutter (تُحمَّل منه مكتبات flutter_release عند وجود شاشة Flutter)
+        maven { url 'https://storage.googleapis.com/download.flutter.io' }
+        // مستودع AAR المحلي لوحدة الشاشة الأصلية — يُنشأ في CI عبر: flutter build aar
+        def gateRepo = new File(rootDir, '../chizen_gate/build/host/outputs/repo')
+        if (gateRepo.exists()) {
+            maven { url gateRepo.toURI() }
+        }
     }
 }
 

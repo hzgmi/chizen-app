@@ -34,12 +34,14 @@ jobs:
       - name: Prepare www
         run: node tools/prepare-www.js
 
-      - name: Create Flutter gate module
+      - name: Create Flutter gate module (release AAR, arm64)
         run: |
           flutter create -t module --org com.cheezan --project-name chizen_gate chizen_gate
           cp native_gate/main.dart chizen_gate/lib/main.dart
           cp native_gate/pubspec.yaml chizen_gate/pubspec.yaml
-          cd chizen_gate && flutter pub get
+          cd chizen_gate
+          flutter pub get
+          flutter build aar --no-debug --no-profile --target-platform=android-arm64
 
       - name: Ensure Android Platform
         run: |
