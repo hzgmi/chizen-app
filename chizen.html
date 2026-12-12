@@ -627,7 +627,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v81';
+  var VERSION = 'v82';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -28300,6 +28300,34 @@ mark(card.getAttribute('data-id'));
         }
       }, true);
     } catch(e){}
+  } catch(e) {}
+})();
+</script>
+
+<script id="chz-deeplink-product">
+/* فتح منتج محدد عند القدوم من قائمة المنتجات الأصلية (Flutter) أو من رابط مباشر */
+(function(){
+  try {
+    var pid = '';
+    try { pid = new URLSearchParams(location.search).get('product') || ''; } catch(e){}
+    if (!pid) {
+      var m = String(location.hash || '').match(/product[=\/]([^&?]+)/);
+      if (m) { try { pid = decodeURIComponent(m[1]); } catch(e2) { pid = m[1]; } }
+    }
+    if (!pid) return;
+    var tries = 0;
+    var timer = setInterval(function(){
+      tries++;
+      var A = window.APP;
+      if (A && typeof A.openProductNew === 'function') {
+        clearInterval(timer);
+        setTimeout(function(){
+          try { A.openProductNew(pid); } catch(e){}
+        }, 350);
+      } else if (tries > 100) {
+        clearInterval(timer);
+      }
+    }, 200);
   } catch(e) {}
 })();
 </script>
