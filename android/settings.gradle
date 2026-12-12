@@ -3,3 +3,11 @@ include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
 apply from: 'capacitor.settings.gradle'
+
+// وحدة شاشة الإنترنت الأصلية (Flutter) — تُنشأ في CI قبل بناء Gradle.
+// إن لم تكن موجودة (بناء ويب/بدون Flutter) يتم تجاهلها.
+def flutterGate = new File(rootDir, '../chizen_gate/.android/include_flutter.groovy')
+if (flutterGate.exists()) {
+    setBinding(new Binding(gradle, settings))
+    evaluate(flutterGate)
+}

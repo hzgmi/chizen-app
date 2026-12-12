@@ -93,6 +93,19 @@ if (index !== before) fs.writeFileSync(path.join(www, 'index.html'), index);
 let store = fs.readFileSync(path.join(www, 'chizen.html'), 'utf8');
 store = store.split('="client/').join('="');
 store = store.split("='client/").join("='");
+// 6b. داخل تطبيق الأندرويد: فحص الإنترنت يتم في شاشة Flutter الأصلية، لذلك نُعطّل بوابة الويب المحلية فقط
+//     (نسخة الموقع الخارجية تبقى محمية بالبوابة كما هي).
+if (store.indexOf('__CHZ_NATIVE_GATE') === -1) {
+  const gateLine = 'window.__CHZ_STRICT_GATE = true;';
+  if (store.indexOf(gateLine) === -1) {
+    console.error('[prepare-www] gate line not found; cannot mark native shell');
+    process.exit(1);
+  }
+  store = store.replace(
+    gateLine,
+    gateLine + ' window.__CHZ_NET_OK = true; window.__CHZ_NATIVE_GATE = true; return;'
+  );
+}
 fs.writeFileSync(path.join(www, 'chizen.html'), store);
 
 // 7. verify everything the store needs is really inside www
