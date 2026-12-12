@@ -27,7 +27,7 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         run: |
           mkdir -p dist
-          gh run download "$RUN_ID" -n chizen-apk -D dist
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n chizen-apk -D dist
           ls -lR dist
 
       - name: Upload it to the apk-test release
@@ -37,4 +37,4 @@ jobs:
         run: |
           APK=$(find dist -name '*.apk' | head -n 1)
           echo "Uploading $APK as $ASSET_NAME"
-          gh release upload apk-test "$APK#$ASSET_NAME" --clobber
+          gh release upload apk-test "$APK#$ASSET_NAME" -R "$GITHUB_REPOSITORY" --clobber
