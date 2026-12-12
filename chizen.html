@@ -627,7 +627,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v87';
+  var VERSION = 'v88';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -28846,6 +28846,62 @@ body #sc-home #dots{
 }
 @media (max-height: 520px) and (orientation: landscape){
   body #sc-home #slides{ max-height: 54vh !important; }
+}
+</style>
+
+<style id="chz-hdr-v13-css">
+/* ===== HEADER — الشعار + CHIZEN فقط، وأيقونات أخف ومتوازنة ===== */
+html body #sc-home .chz-hdr .chz-ar,
+html body #sc-home .chz-hdr .chz-tag{
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+html body #sc-home .chz-hdr .chz-brand-group{
+  gap: 0 !important;
+  justify-content: center !important;
+  align-items: center !important;
+}
+html body #sc-home .chz-hdr .chz-en-row{
+  gap: 8px !important;
+  margin: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html body #sc-home .chz-hdr .chz-en{
+  font-size: 18px !important;
+  line-height: 1 !important;
+  letter-spacing: .6px !important;
+}
+html body #sc-home .chz-hdr .chz-icons-group{
+  gap: 7px !important;
+}
+html body #sc-home .chz-hdr .chz-icons-group .chz-icon-box{
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 10px !important;
+}
+html body #sc-home .chz-hdr .chz-icons-group .chz-icon-box svg{
+  width: 15px !important;
+  height: 15px !important;
+}
+@media (max-width: 359px){
+  html body #sc-home .chz-hdr .chz-en{ font-size: 16px !important; letter-spacing: .4px !important; }
+  html body #sc-home .chz-hdr .chz-en-row{ gap: 6px !important; }
+  html body #sc-home .chz-hdr .chz-icons-group{ gap: 6px !important; }
+  html body #sc-home .chz-hdr .chz-icons-group .chz-icon-box{ width: 30px !important; height: 30px !important; border-radius: 9px !important; }
+  html body #sc-home .chz-hdr .chz-icons-group .chz-icon-box svg{ width: 14px !important; height: 14px !important; }
+}
+@media (min-width: 431px){
+  html body #sc-home .chz-hdr .chz-en{ font-size: 19px !important; }
+  html body #sc-home .chz-hdr .chz-icons-group .chz-icon-box{ width: 34px !important; height: 34px !important; }
+  html body #sc-home .chz-hdr .chz-icons-group .chz-icon-box svg{ width: 16px !important; height: 16px !important; }
 }
 </style>
 
