@@ -36,5 +36,7 @@ jobs:
           ASSET_NAME: ${{ inputs.asset_name }}
         run: |
           APK=$(find dist -name '*.apk' | head -n 1)
-          echo "Uploading $APK as $ASSET_NAME"
-          gh release upload apk-test "$APK#$ASSET_NAME" -R "$GITHUB_REPOSITORY" --clobber
+          mkdir -p out
+          cp "$APK" "out/$ASSET_NAME"
+          echo "Uploading out/$ASSET_NAME"
+          gh release upload apk-test "out/$ASSET_NAME" -R "$GITHUB_REPOSITORY" --clobber
