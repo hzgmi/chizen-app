@@ -13,7 +13,7 @@
  *   FIREBASE_PROJECT_ID       (optional, default cheezan-app)
  *   GH_TOKEN                  (GITHUB_TOKEN with contents:write)
  *   GITHUB_REPOSITORY         (owner/repo)
- *   RT_STALE_MINUTES          (default 12)
+ *   RT_STALE_MINUTES          (default 5)
  */
 
 const admin = require('firebase-admin');
@@ -22,7 +22,7 @@ const https = require('https');
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'cheezan-app';
 const GH_TOKEN = String(process.env.GH_TOKEN || '').trim();
 const REPO = String(process.env.GITHUB_REPOSITORY || '').trim();
-const STALE_MS = Math.max(3, Number(process.env.RT_STALE_MINUTES || 12)) * 60000;
+const STALE_MS = Math.max(3, Number(process.env.RT_STALE_MINUTES || 5)) * 60000;
 
 function tsToMs(value) {
   if (!value) return 0;
