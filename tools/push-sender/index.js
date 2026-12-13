@@ -100,6 +100,23 @@ function shortError(err) {
   return String(raw).replace(/\s+/g, ' ').slice(0, 300);
 }
 
+// أي عملية شبكة/قاعدة بيانات قد تتعلق إلى ما لا نهاية (شبكة GitHub أو Google).
+// نضع سقفاً زمنياً حتى لا يتجمد المرسل الفوري ويمنع كل الإشعارات اللاحقة.
+function withTimeout(promise, ms, label) {
+  return new Promise(function (resolve, reject) {
+    const timer = setTimeout(function () {
+      reject(new Error((label || 'operation') + ' timeout after ' + Math.round(ms / 1000) + 's'));
+    }, ms);
+    promise.then(function (value) {
+      clearTimeout(timer);
+      resolve(value);
+    }, function (err) {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
 function dayKey(date) {
   // Yemen is UTC+3 (no DST)
   const yemen = new Date(date.getTime() + 3 * 60 * 60 * 1000);
@@ -214,7 +231,7 @@ async function deliverFcm(item, uid, token, important, attempts) {
   // إشعارات الطلب والدفع والتوصيل تُرسل دائماً بأولوية عالية حتى لا يؤجلها وضع Doze
   const highPriority = important || ORDER_TYPES.has(itemType(item));
   try {
-    await admin.messaging().send({
+    await withTimeout(admin.messaging().send({
       token: token,
       notification: {
         title: item.title || 'CHIZEN',
@@ -241,7 +258,7 @@ async function deliverFcm(item, uid, token, important, attempts) {
         headers: { 'apns-priority': '10' },
         payload: { aps: { sound: 'default', 'content-available': 1 } }
       } : undefined
-    });
+    }), 20000, 'fcm');
     await item.ref.set({
       status: 'sent',
       channel: 'fcm',
@@ -375,7 +392,7 @@ async function claimItem(item) {
   if (DRY_RUN) return true;
   try {
     const claimId = crypto.randomUUID();
-    return await db.runTransaction(async function (tx) {
+    return await withTimeout(db.runTransaction(async function (tx) {
       const snap = await tx.get(item.ref);
       if (!snap.exists) return false;
       const d = snap.data() || {};
@@ -387,7 +404,7 @@ async function claimItem(item) {
         claimedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       return true;
-    });
+    }), 15000, 'claim');
   } catch (e) {
     console.error('[claim] failed:', shortError(e));
     return false;
@@ -458,10 +475,10 @@ async function processQueueItem(item) {
   if (subscription) {
     const payload = buildPayload(item);
     try {
-      await webpush.sendNotification(subscription, payload, {
+      await withTimeout(webpush.sendNotification(subscription, payload, {
         TTL: Number(item.ttl || 86400),
         urgency: important ? 'high' : 'normal'
-      });
+      }), 20000, 'webpush');
       await item.ref.set({
         status: 'sent',
         channel: 'push',
@@ -876,7 +893,7 @@ const LEASE_ALIVE_MS = 2 * 60000;
 async function acquireRealtimeLease(runId) {
   const ref = db.collection('config').doc('push_chain');
   try {
-    return await db.runTransaction(async function (tx) {
+    return await withTimeout(db.runTransaction(async function (tx) {
       const snap = await tx.get(ref);
       const d = snap.exists ? (snap.data() || {}) : {};
       const last = tsToMs(d.realtimeAt);
@@ -889,7 +906,7 @@ async function acquireRealtimeLease(runId) {
         realtimeStopped: false
       }, { merge: true });
       return true;
-    });
+    }), 15000, 'lease');
   } catch (e) {
     reqLog('lease failed:', shortError(e));
     return false;
@@ -912,20 +929,24 @@ async function runRealtime() {
   const inflight = new Set();
   let listener = null;
   let finishing = false;
+  let lastPulseOk = Date.now();
   const timers = [];
 
   async function pulse() {
     try {
-      await stateRef.set({
+      await withTimeout(stateRef.set({
         realtimeAt: FieldValue.serverTimestamp(),
         realtimeRunId: runId,
         realtimeStopped: false
-      }, { merge: true });
-    } catch (e) { /* ignore */ }
+      }, { merge: true }), 12000, 'pulse');
+      lastPulseOk = Date.now();
+    } catch (e) {
+      reqLog('pulse failed:', shortError(e));
+    }
   }
 
   async function processDoc(ref) {
-    const snap = await ref.get();
+    const snap = await withTimeout(ref.get(), 15000, 'doc.get');
     if (!snap.exists) return;
     const data = snap.data() || {};
     if (data.status !== 'pending' || !isDue(data)) return;
@@ -951,7 +972,7 @@ async function runRealtime() {
 
   async function sweep(label) {
     try {
-      const r = await processQueue();
+      const r = await withTimeout(processQueue(), 30000, 'sweep');
       if (r.processed || (r.counts && Object.keys(r.counts).length)) {
         reqLog('sweep', label, JSON.stringify(r));
       }
@@ -966,6 +987,9 @@ async function runRealtime() {
     if (finishing) return;
     finishing = true;
     reqLog('finishing:', reason);
+    // خروج اضطراري إن تعلّقت الكتابة في Firestore أثناء الإغلاق
+    const hardExit = setTimeout(function () { process.exit(0); }, 20000);
+    if (hardExit.unref) hardExit.unref();
     timers.forEach(function (t) { clearInterval(t); clearTimeout(t); });
     try { if (listener) listener(); } catch (e) {}
     try {
@@ -1004,6 +1028,12 @@ async function runRealtime() {
   // 3) مسح دوري للرسائل المجدولة/المعادت جدولتها بعد فشل الشبكة
   timers.push(setInterval(function () { if (!finishing) sweep('tick'); }, 45000));
   timers.push(setInterval(function () { if (!finishing) pulse(); }, 60000));
+
+  // كاشف التعليق: إن فشلت النبضة أكثر من 4 دقائق نخرج ليعيد الحارس/الجدولة تشغيلنا
+  timers.push(setInterval(function () {
+    if (finishing) return;
+    if (Date.now() - lastPulseOk > 4 * 60000) finish('pulse_stuck');
+  }, 30000));
 
   // 4) تذكيرات مرة كل ساعة، وتنظيف كل 6 ساعات (حماية من استهلاك قراءات Firestore)
   timers.push(setInterval(async function () {

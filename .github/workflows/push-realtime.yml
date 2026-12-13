@@ -8,13 +8,15 @@ on:
   workflow_dispatch:
   repository_dispatch:
     types: [realtime]
+  # شبكة أمان مستقلة عن سلسلة الـ5 دقائق: تشغيل دوري يكتشف المستمع المتوقف
+  schedule:
+    - cron: '*/10 * * * *'
 
 permissions:
   contents: write
 
-concurrency:
-  group: push-realtime
-  cancel-in-progress: false
+# لا نستخدم concurrency هنا: القفل الموزّع في Firestore (lease) يضمن مستمعاً
+# واحداً فقط، بينما قد تعلق مهمة قديمة وتمنع أي بديل إن استخدمنا concurrency.
 
 jobs:
   realtime:
