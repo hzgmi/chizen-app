@@ -13,6 +13,7 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <item name="android:windowBackground">#F8FAFC</item>
     </style>
 
 
@@ -20,6 +21,7 @@
         <item name="windowSplashScreenBackground">#F8FAFC</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowBackground">#F8FAFC</item>
     </style>
 
     <style name="AppTheme.Gate" parent="Theme.AppCompat.DayNight.NoActionBar">

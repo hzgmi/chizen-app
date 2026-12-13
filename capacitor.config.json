@@ -14,19 +14,15 @@
       "initialViewportFitValueHint": "cover"
     },
     "SplashScreen": {
-      "launchShowDuration": 600,
+      "launchShowDuration": 0,
       "launchAutoHide": true,
-      "launchFadeOutDuration": 200,
-      "backgroundColor": "#0a0a15",
-      "androidSplashResourceName": "splash",
-      "androidScaleType": "CENTER_CROP",
-      "showSpinner": false,
-      "splashFullScreen": false,
-      "splashImmersive": false
+      "launchFadeOutDuration": 0,
+      "backgroundColor": "#F8FAFC",
+      "showSpinner": false
     },
     "StatusBar": {
-      "style": "DARK",
-      "backgroundColor": "#0a0a15",
+      "style": "LIGHT",
+      "backgroundColor": "#F8FAFC",
       "overlaysWebView": false
     }
   }

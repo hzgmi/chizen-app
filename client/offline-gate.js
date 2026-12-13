@@ -81,7 +81,6 @@
       '.chz-og-logo{font-family:"Bodoni Moda",Georgia,serif;font-weight:900;font-size:34px;letter-spacing:.14em;line-height:1;' +
       'background:linear-gradient(135deg,#ff5eb3,#b06bff 55%,#6f9bff);-webkit-background-clip:text;background-clip:text;' +
       '-webkit-text-fill-color:transparent;color:#ff5eb3;padding:4px 0}' +
-      '.chz-og-sub{font-size:11px;letter-spacing:.28em;color:rgba(255,255,255,.55);margin-bottom:20px}' +
       '.chz-og-icon{width:74px;height:74px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;' +
       'background:linear-gradient(135deg,rgba(255,94,179,.20),rgba(111,155,255,.20));border:1px solid rgba(255,255,255,.14);' +
       'position:relative}' +
@@ -150,10 +149,9 @@
       gate.innerHTML =
         '<div class="chz-og-card">' +
           '<div class="chz-og-logo">CHIZEN</div>' +
-          '<div class="chz-og-sub">شيزن</div>' +
           '<div class="chz-og-icon">' + icon() + '</div>' +
           '<h2 class="chz-og-title">لا يوجد اتصال بالإنترنت</h2>' +
-          '<p class="chz-og-text">يحتاج «شيزن» إلى اتصال حقيقي بالإنترنت في <b>أول تشغيل فقط</b>.<br>' +
+          '<p class="chz-og-text">يحتاج التطبيق إلى اتصال حقيقي بالإنترنت في <b>أول تشغيل فقط</b>.<br>' +
           'شبكة ضعيفة تكفي — لكن بدون اتصال لن تُفتح الصفحة.</p>' +
           '<span class="chz-og-note">تحقّق من الواي فاي أو بيانات الجوال</span>' +
           '<button type="button" class="chz-og-btn" id="chz-og-retry">إعادة المحاولة</button>' +

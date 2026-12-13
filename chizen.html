@@ -366,41 +366,37 @@ window.addEventListener("error", function(e) {
     window.__CHZ_STRICT_GATE = true;
     var FS_KEY = 'AIzaSyC0Lux7QGw4sBCa69Cw8IDXyNw65I4xxx4';
     var verified = false, probing = false, retryTimer = null, mounted = false;
-    var rootEl = null, statusEl = null, retryBtn = null, titleEl = null, textEl = null, spinnerEl = null;
+    var rootEl = null, retryBtn = null, titleEl = null, textEl = null;
 
     var CSS =
       '#chz-strict-gate{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;' +
-      'background:radial-gradient(120% 90% at 15% 0%,#2a1350 0%,#120a26 45%,#080614 100%);' +
+      'background:transparent;pointer-events:none;' +
       'padding:28px 22px;padding-top:calc(24px + env(safe-area-inset-top));padding-bottom:calc(24px + env(safe-area-inset-bottom));' +
       'font-family:Tajawal,system-ui,-apple-system,"Segoe UI",sans-serif;direction:rtl;text-align:center;' +
       'transition:opacity .28s ease;-webkit-tap-highlight-color:transparent}' +
       '#chz-strict-gate.chz-sg-out{opacity:0;pointer-events:none}' +
-      '#chz-strict-gate .chz-sg-card{width:100%;max-width:372px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);' +
-      'border-radius:26px;padding:30px 22px 24px;box-shadow:0 30px 60px rgba(0,0,0,.45);animation:chzSgIn .55s cubic-bezier(.2,.8,.2,1) both}' +
+      /* أثناء التحقق: لا نعرض أي واجهة إطلاقاً — المتجر يظهر فوراً إن وُجد إنترنت */
+      '#chz-strict-gate .chz-sg-card{display:none}' +
+      '#chz-strict-gate.chz-sg-fail{background:#F8FAFC;pointer-events:auto}' +
+      '#chz-strict-gate.chz-sg-fail .chz-sg-card{display:block;width:100%;max-width:372px;background:#fff;border:1px solid #E2E8F0;' +
+      'border-radius:26px;padding:30px 22px 24px;box-shadow:0 18px 45px rgba(15,23,42,.10);animation:chzSgIn .45s cubic-bezier(.2,.8,.2,1) both}' +
       '@keyframes chzSgIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}' +
       '#chz-strict-gate .chz-sg-logo{font-family:"Bodoni Moda",Georgia,serif;font-weight:900;font-size:34px;letter-spacing:.14em;line-height:1;' +
       'background:linear-gradient(135deg,#ff5eb3,#b06bff 55%,#6f9bff);-webkit-background-clip:text;background-clip:text;' +
       '-webkit-text-fill-color:transparent;color:#ff5eb3;padding:4px 0}' +
-      '#chz-strict-gate .chz-sg-sub{font-size:11px;letter-spacing:.28em;color:rgba(255,255,255,.55);margin:6px 0 20px}' +
-      '#chz-strict-gate .chz-sg-icon{width:76px;height:76px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;' +
-      'background:linear-gradient(135deg,rgba(255,94,179,.20),rgba(111,155,255,.20));border:1px solid rgba(255,255,255,.14);position:relative}' +
+      '#chz-strict-gate .chz-sg-icon{width:76px;height:76px;margin:16px auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;' +
+      'background:linear-gradient(135deg,#FCE7F3,#EDE9FE);border:1px solid #E2E8F0;position:relative}' +
       '#chz-strict-gate .chz-sg-icon:after{content:"";position:absolute;top:-8px;right:-8px;bottom:-8px;left:-8px;border-radius:50%;' +
-      'border:1px solid rgba(255,94,179,.35);animation:chzSgPulse 2.2s ease-out infinite}' +
-      '#chz-strict-gate .chz-sg-spin{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.16);border-top-color:#ff5eb3;' +
-      'animation:chzSgSpin .9s linear infinite;margin:0 auto}' +
-      '@keyframes chzSgSpin{to{transform:rotate(360deg)}}' +
+      'border:1px solid rgba(236,42,121,.25);animation:chzSgPulse 2.2s ease-out infinite}' +
       '@keyframes chzSgPulse{0%{transform:scale(.9);opacity:.9}70%{transform:scale(1.16);opacity:0}100%{opacity:0}}' +
-      '#chz-strict-gate .chz-sg-title{font-size:19px;font-weight:800;color:#fff;margin:0 0 10px;line-height:1.55}' +
-      '#chz-strict-gate .chz-sg-text{font-size:13.5px;line-height:1.9;color:rgba(255,255,255,.74);margin:0 0 8px}' +
-      '#chz-strict-gate .chz-sg-note{display:inline-block;margin:4px 0 20px;font-size:11.5px;color:#ffd7ec;background:rgba(255,94,179,.12);' +
-      'border:1px solid rgba(255,94,179,.28);border-radius:999px;padding:5px 12px;line-height:1.7}' +
+      '#chz-strict-gate .chz-sg-title{font-size:19px;font-weight:800;color:#0F172A;margin:0 0 10px;line-height:1.55}' +
+      '#chz-strict-gate .chz-sg-text{font-size:13.5px;line-height:1.9;color:#64748B;margin:0 0 8px}' +
       '#chz-strict-gate .chz-sg-btn{display:block;width:100%;border:0;border-radius:14px;padding:14px 16px;font-family:inherit;font-size:15px;' +
       'font-weight:800;color:#fff;background:linear-gradient(135deg,#ec2a79,#7c3aed);box-shadow:0 10px 24px rgba(236,42,121,.35);cursor:pointer}' +
       '#chz-strict-gate .chz-sg-btn:active{transform:scale(.98)}' +
       '#chz-strict-gate .chz-sg-btn[disabled]{opacity:.55;cursor:default}' +
-      '#chz-strict-gate .chz-sg-status{min-height:18px;margin-top:12px;font-size:12px;color:rgba(255,255,255,.62);line-height:1.7}' +
       '#chz-strict-gate .chz-sg-hide{display:none}' +
-      '@media (prefers-reduced-motion: reduce){#chz-strict-gate .chz-sg-icon:after,#chz-strict-gate .chz-sg-spin{animation:none}}';
+      '@media (prefers-reduced-motion: reduce){#chz-strict-gate .chz-sg-icon:after{animation:none}}';
 
     function injectCss(){
       if (document.getElementById('chz-strict-gate-css')) return;
@@ -411,7 +407,7 @@ window.addEventListener("error", function(e) {
     }
 
     function iconOffline(){
-      return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ff8fc6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#EC2A79" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<path d="M1.5 8.5a16 16 0 0 1 8-4.3"></path><path d="M22.5 8.5a16 16 0 0 0-4.1-2.7"></path>' +
         '<path d="M5 12a11 11 0 0 1 3.2-1.6"></path><path d="M19 12a11 11 0 0 0-3.2-1.6"></path>' +
         '<path d="M8.5 15.2A6.5 6.5 0 0 1 12 14a6.5 6.5 0 0 1 3.5 1.2"></path><path d="M12 18.5h.01"></path>' +
@@ -429,55 +425,52 @@ window.addEventListener("error", function(e) {
       d.innerHTML =
         '<div class="chz-sg-card">' +
           '<div class="chz-sg-logo">CHIZEN</div>' +
-          '<div class="chz-sg-sub">شيزن</div>' +
           '<div class="chz-sg-icon">' + iconOffline() + '</div>' +
-          '<h2 class="chz-sg-title" id="chz-sg-title">جارٍ التحقق من الاتصال</h2>' +
-          '<p class="chz-sg-text" id="chz-sg-text"></p>' +
+          '<h2 class="chz-sg-title" id="chz-sg-title">لا يوجد اتصال بالإنترنت</h2>' +
+          '<p class="chz-sg-text" id="chz-sg-text">تحقق من الشبكة ثم أعد المحاولة</p>' +
           '<button type="button" class="chz-sg-btn chz-sg-hide" id="chz-sg-retry">إعادة المحاولة</button>' +
-          '<div class="chz-sg-status" id="chz-sg-status"><div class="chz-sg-spin"></div></div>' +
         '</div>';
       (document.body || document.documentElement).appendChild(d);
       rootEl = d;
       titleEl = d.querySelector('#chz-sg-title');
       textEl = d.querySelector('#chz-sg-text');
-      statusEl = d.querySelector('#chz-sg-status');
       retryBtn = d.querySelector('#chz-sg-retry');
-      spinnerEl = d.querySelector('.chz-sg-spin');
       retryBtn.addEventListener('click', function(){
         if (probing) return;
         retryBtn.disabled = true;
         setChecking();
         probe().then(function(ok){ if (!ok) retryBtn.disabled = false; });
       });
-      try {
-        document.documentElement.style.overflow = 'hidden';
-        if (document.body) document.body.style.overflow = 'hidden';
-      } catch (e) {}
       mounted = true;
     }
 
+    function lockScroll(on){
+      try {
+        document.documentElement.style.overflow = on ? 'hidden' : '';
+        if (document.body) document.body.style.overflow = on ? 'hidden' : '';
+      } catch (e) {}
+    }
+
     function setChecking(){
-      if (titleEl) titleEl.textContent = 'جارٍ التحقق من الاتصال';
+      if (rootEl) rootEl.classList.remove('chz-sg-fail');
+      lockScroll(false);
+      if (titleEl) titleEl.textContent = '';
       if (textEl) textEl.textContent = '';
-      if (statusEl) statusEl.innerHTML = '<div class="chz-sg-spin"></div>';
       if (retryBtn) retryBtn.classList.add('chz-sg-hide');
     }
 
     function showFailed(){
+      if (rootEl) rootEl.classList.add('chz-sg-fail');
+      lockScroll(true);
       if (titleEl) titleEl.textContent = 'لا يوجد اتصال بالإنترنت';
       if (textEl) textEl.textContent = 'تحقق من الشبكة ثم أعد المحاولة';
-      if (spinnerEl) spinnerEl.style.display = 'none';
-      if (statusEl) statusEl.textContent = '';
       if (retryBtn) { retryBtn.classList.remove('chz-sg-hide'); retryBtn.disabled = false; }
     }
 
     function hideGate(){
       if (!rootEl) return;
       rootEl.classList.add('chz-sg-out');
-      try {
-        document.documentElement.style.overflow = '';
-        if (document.body) document.body.style.overflow = '';
-      } catch (e) {}
+      lockScroll(false);
       setTimeout(function(){
         if (rootEl && rootEl.parentNode) rootEl.parentNode.removeChild(rootEl);
         rootEl = null;
@@ -489,9 +482,7 @@ window.addEventListener("error", function(e) {
       verified = true;
       window.__CHZ_NET_OK = true;
       if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
-      if (statusEl) statusEl.innerHTML = '<b style="color:#7CFFB2">✅ تم التحقق من الاتصال</b>';
-      if (retryBtn) retryBtn.classList.add('chz-sg-hide');
-      setTimeout(hideGate, 260);
+      hideGate();
       try { document.dispatchEvent(new Event('chz-net-ready')); } catch (e) {}
     }
 
@@ -627,7 +618,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v88';
+  var VERSION = 'v89';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version

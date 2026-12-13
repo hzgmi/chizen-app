@@ -1,23 +1,29 @@
 {
-	"appId": "com.cheezan.app",
-	"appName": "CHIZEN Store",
-	"webDir": "client",
-	"plugins": {
-		"SplashScreen": {
-			"launchShowDuration": 2000,
-			"launchAutoHide": true,
-			"launchFadeOutDuration": 500,
-			"backgroundColor": "#0a0a15",
-			"androidSplashResourceName": "splash",
-			"androidScaleType": "CENTER_CROP",
-			"showSpinner": false,
-			"splashFullScreen": true,
-			"splashImmersive": true
-		},
-		"StatusBar": {
-			"style": "DARK",
-			"backgroundColor": "#0a0a15",
-			"overlaysWebView": false
-		}
-	}
+  "appId": "com.cheezan.app",
+  "appName": "CHIZEN Store",
+  "webDir": "www",
+  "plugins": {
+    "FirebaseAuthentication": {
+      "providers": ["google.com"],
+      "skipNativeAuth": false
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK",
+      "hidden": false,
+      "initialViewportFitValueHint": "cover"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": true,
+      "launchFadeOutDuration": 0,
+      "backgroundColor": "#F8FAFC",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#F8FAFC",
+      "overlaysWebView": false
+    }
+  }
 }

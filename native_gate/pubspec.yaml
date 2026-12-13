@@ -1,7 +1,7 @@
 name: chizen_gate
 description: CHIZEN native internet gate
 publish_to: 'none'
-version: 2.1.0+12
+version: 2.2.0+13
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
