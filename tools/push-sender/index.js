@@ -14,12 +14,15 @@
 
 const admin = require('firebase-admin');
 const webpush = require('web-push');
+const https = require('https');
+const crypto = require('crypto');
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'cheezan-app';
 const VAPID_PUBLIC = String(process.env.VAPID_PUBLIC_KEY || '').trim();
 const VAPID_PRIVATE = String(process.env.VAPID_PRIVATE_KEY || '').trim();
 const VAPID_SUBJECT = String(process.env.VAPID_SUBJECT || 'mailto:hazimchat@gmail.com').trim();
 const DRY_RUN = /^(1|true|yes)$/i.test(String(process.env.DRY_RUN || ''));
+const REALTIME = /^(1|true|yes)$/i.test(String(process.env.REALTIME || ''));
 const MAX_SEND = Math.max(1, Number(process.env.MAX_SEND || 200));
 const CONCURRENCY = Math.max(1, Math.min(20, Number(process.env.PUSH_CONCURRENCY || 8)));
 const MAX_ATTEMPTS = 5;
@@ -208,6 +211,8 @@ async function createInAppNotification(item, uid) {
 
 async function deliverFcm(item, uid, token, important, attempts) {
   if (DRY_RUN) return 'dry_run';
+  // إشعارات الطلب والدفع والتوصيل تُرسل دائماً بأولوية عالية حتى لا يؤجلها وضع Doze
+  const highPriority = important || ORDER_TYPES.has(itemType(item));
   try {
     await admin.messaging().send({
       token: token,
@@ -221,14 +226,21 @@ async function deliverFcm(item, uid, token, important, attempts) {
         event: String(item.event || 'scheduled_broadcast')
       },
       android: {
-        priority: important ? 'high' : 'normal',
+        priority: highPriority ? 'high' : 'normal',
         ttl: Math.max(0, Number(item.ttl || 86400)) * 1000,
         notification: {
+          channelId: 'chizen_alerts_v2',
           sound: 'default',
           imageUrl: item.image || undefined,
-          color: '#a855f7'
+          color: '#a855f7',
+          visibility: 'public',
+          defaultVibrateTimings: true
         }
-      }
+      },
+      apns: highPriority ? {
+        headers: { 'apns-priority': '10' },
+        payload: { aps: { sound: 'default', 'content-available': 1 } }
+      } : undefined
     });
     await item.ref.set({
       status: 'sent',
@@ -355,7 +367,47 @@ async function fanOutByRole(item) {
   return { status: 'fanout' };
 }
 
+// قفل ذرّي على عنصر الطابور: يمنع إرسال نفس الإشعار مرتين عند تشغيل
+// المرسل الفوري (realtime) وجدولة كل 5 دقائق في نفس اللحظة.
+const CLAIM_TTL_MS = 3 * 60000;
+
+async function claimItem(item) {
+  if (DRY_RUN) return true;
+  try {
+    const claimId = crypto.randomUUID();
+    return await db.runTransaction(async function (tx) {
+      const snap = await tx.get(item.ref);
+      if (!snap.exists) return false;
+      const d = snap.data() || {};
+      if (d.status !== 'pending') return false;
+      const claimedAt = tsToMs(d.claimedAt);
+      if (d.claimId && claimedAt && Date.now() - claimedAt < CLAIM_TTL_MS) return false;
+      tx.set(item.ref, {
+        claimId: claimId,
+        claimedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      return true;
+    });
+  } catch (e) {
+    console.error('[claim] failed:', shortError(e));
+    return false;
+  }
+}
+
+async function releaseClaim(item) {
+  if (DRY_RUN || !item || !item.ref) return;
+  try {
+    await item.ref.set({
+      claimId: FieldValue.delete(),
+      claimedAt: FieldValue.delete()
+    }, { merge: true });
+  } catch (e) { /* ignore */ }
+}
+
 async function processQueueItem(item) {
+  const claimed = await claimItem(item);
+  if (!claimed) return { status: 'claimed' };
+
   const uid = item.userId || item.uid || (item.data && item.data.userId);
   if (!uid) {
     if (roleTargetOf(item)) return await fanOutByRole(item);
@@ -645,6 +697,7 @@ async function processQueue() {
         result = await withUserLock(itemUid(item) || item.id, function () { return processQueueItem(item); });
       } catch (e) {
         console.error('[queue] item failed:', item.id, shortError(e));
+        await releaseClaim(item);
         result = { status: 'error' };
       }
       counts[result.status] = (counts[result.status] || 0) + 1;
@@ -771,6 +824,206 @@ async function cleanupOldQueue() {
   return deleted;
 }
 
+// ─── realtime listener ──────────────────────────────────────────────────────
+// يعمل داخل مهمة GitHub Actions طويلة العمر: يستمع لمجموعة push_queue عبر
+// Firestore onSnapshot ويرسل الإشعار فور إنشائه (تأخير أقل من ثانية) بدل
+// انتظار جدولة كل 5 دقائق، مع نبضة حياة وسلسلة إعادة تشغيل ذاتية.
+
+function reqLog() {
+  console.log.apply(console, ['[rt]'].concat([].slice.call(arguments)));
+}
+
+function dispatchContinuation(reason) {
+  const token = String(process.env.GH_TOKEN || '').trim();
+  const repo = String(process.env.GITHUB_REPOSITORY || '').trim();
+  if (!token || !repo) {
+    reqLog('continuation skipped (missing GH_TOKEN/GITHUB_REPOSITORY)');
+    return Promise.resolve(false);
+  }
+  return new Promise(function (resolve) {
+    const body = JSON.stringify({ event_type: 'realtime' });
+    const req = https.request({
+      hostname: 'api.github.com',
+      path: '/repos/' + repo + '/dispatches',
+      method: 'POST',
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': 'Bearer ' + token,
+        'User-Agent': 'chizen-push-realtime',
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body)
+      }
+    }, function (res) {
+      let out = '';
+      res.on('data', function (c) { out += c; });
+      res.on('end', function () {
+        reqLog('continuation dispatch', reason, '-> http', res.statusCode, out.slice(0, 120));
+        resolve(res.statusCode === 204);
+      });
+    });
+    req.on('error', function (e) {
+      reqLog('continuation dispatch error:', shortError(e));
+      resolve(false);
+    });
+    req.setTimeout(15000, function () { req.destroy(new Error('dispatch timeout')); });
+    req.write(body);
+    req.end();
+  });
+}
+
+const LEASE_ALIVE_MS = 2 * 60000;
+
+async function acquireRealtimeLease(runId) {
+  const ref = db.collection('config').doc('push_chain');
+  try {
+    return await db.runTransaction(async function (tx) {
+      const snap = await tx.get(ref);
+      const d = snap.exists ? (snap.data() || {}) : {};
+      const last = tsToMs(d.realtimeAt);
+      const alive = last && (Date.now() - last) < LEASE_ALIVE_MS && d.realtimeStopped !== true;
+      if (alive && d.realtimeRunId !== runId) return false;
+      tx.set(ref, {
+        realtimeRunId: runId,
+        realtimeAt: FieldValue.serverTimestamp(),
+        realtimeStartedAt: FieldValue.serverTimestamp(),
+        realtimeStopped: false
+      }, { merge: true });
+      return true;
+    });
+  } catch (e) {
+    reqLog('lease failed:', shortError(e));
+    return false;
+  }
+}
+
+async function runRealtime() {
+  const runId = crypto.randomUUID();
+  const budgetMinutes = Math.max(5, Number(process.env.RT_MAX_MINUTES || 340));
+  const budgetMs = budgetMinutes * 60000;
+
+  if (!(await acquireRealtimeLease(runId))) {
+    reqLog('another realtime sender is alive — exiting');
+    return;
+  }
+
+  reqLog('started', runId.slice(0, 8), '| budget', budgetMinutes, 'min');
+
+  const stateRef = db.collection('config').doc('push_chain');
+  const inflight = new Set();
+  let listener = null;
+  let finishing = false;
+  const timers = [];
+
+  async function pulse() {
+    try {
+      await stateRef.set({
+        realtimeAt: FieldValue.serverTimestamp(),
+        realtimeRunId: runId,
+        realtimeStopped: false
+      }, { merge: true });
+    } catch (e) { /* ignore */ }
+  }
+
+  async function processDoc(ref) {
+    const snap = await ref.get();
+    if (!snap.exists) return;
+    const data = snap.data() || {};
+    if (data.status !== 'pending' || !isDue(data)) return;
+    const item = Object.assign({ id: snap.id, ref: ref }, data);
+    try {
+      const result = await withUserLock(itemUid(item) || item.id, function () { return processQueueItem(item); });
+      if (result && result.status && result.status !== 'claimed') {
+        reqLog('item', snap.id.slice(-6), '->', result.status);
+      }
+    } catch (e) {
+      reqLog('item error', snap.id.slice(-6), shortError(e));
+      await releaseClaim(item);
+    }
+  }
+
+  function scheduleDoc(ref) {
+    const id = ref.id;
+    if (inflight.has(id)) return;
+    inflight.add(id);
+    processDoc(ref).catch(function (e) { reqLog('doc fail', shortError(e)); })
+      .then(function () { inflight.delete(id); });
+  }
+
+  async function sweep(label) {
+    try {
+      const r = await processQueue();
+      if (r.processed || (r.counts && Object.keys(r.counts).length)) {
+        reqLog('sweep', label, JSON.stringify(r));
+      }
+      return r;
+    } catch (e) {
+      reqLog('sweep failed', label, shortError(e));
+      return null;
+    }
+  }
+
+  async function finish(reason) {
+    if (finishing) return;
+    finishing = true;
+    reqLog('finishing:', reason);
+    timers.forEach(function (t) { clearInterval(t); clearTimeout(t); });
+    try { if (listener) listener(); } catch (e) {}
+    try {
+      await stateRef.set({
+        realtimeStopped: true,
+        realtimeStoppedAt: FieldValue.serverTimestamp(),
+        realtimeStopReason: String(reason)
+      }, { merge: true });
+    } catch (e) {}
+    await dispatchContinuation(reason);
+    process.exit(0);
+  }
+
+  // 1) دفعة أولى: العناصر المستحقة والرسائل المجدولة في الماضي
+  await sweep('startup');
+
+  // 2) المستمع الفوري
+  try {
+    listener = db.collection('push_queue')
+      .where('status', '==', 'pending')
+      .limit(500)
+      .onSnapshot(function (snap) {
+        snap.docChanges().forEach(function (change) {
+          if (change.type === 'removed') return;
+          const d = change.doc.data() || {};
+          if (d.status !== 'pending' || !isDue(d)) return;
+          scheduleDoc(change.doc.ref);
+        });
+      }, function (err) {
+        reqLog('listener error:', shortError(err));
+      });
+  } catch (e) {
+    reqLog('listener start failed:', shortError(e));
+  }
+
+  // 3) مسح دوري للرسائل المجدولة/المعادت جدولتها بعد فشل الشبكة
+  timers.push(setInterval(function () { if (!finishing) sweep('tick'); }, 45000));
+  timers.push(setInterval(function () { if (!finishing) pulse(); }, 60000));
+
+  // 4) تذكيرات مرة كل ساعة، وتنظيف كل 6 ساعات (حماية من استهلاك قراءات Firestore)
+  timers.push(setInterval(async function () {
+    if (finishing) return;
+    try { await runReminders(); } catch (e) { reqLog('reminders failed', shortError(e)); }
+  }, 3600000));
+  timers.push(setInterval(async function () {
+    if (finishing) return;
+    try { await cleanupOldQueue(); } catch (e) { /* ignore */ }
+  }, 6 * 3600000));
+
+  timers.push(setTimeout(function () { finish('time_budget'); }, budgetMs));
+  ['SIGTERM', 'SIGINT'].forEach(function (sig) {
+    process.on(sig, function () { finish(sig); });
+  });
+
+  reqLog('listening for pending notifications');
+  await new Promise(function () {});
+}
+
 // ─── main ───────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -800,7 +1053,7 @@ async function main() {
   console.log('CHIZEN push sender done in', Date.now() - startedAt.getTime(), 'ms');
 }
 
-main().catch(function (err) {
+(REALTIME ? runRealtime() : main()).catch(function (err) {
   console.error('FATAL', err && err.stack ? err.stack : err);
   process.exit(1);
 });

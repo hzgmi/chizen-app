@@ -618,7 +618,7 @@ window.addEventListener("error", function(e) {
 <script id="chz-cache-bust-v77">
 (function(){
   'use strict';
-  var VERSION = 'v89';
+  var VERSION = 'v90';
   var STORED = 'chizen_html_version';
   
   // 1. Check stored version
@@ -11293,10 +11293,10 @@ if (window.FIREBASE_CONFIG && !firebase.apps.length) {
 </script>
 
 <script src="firebase-service.js?v=20261208a"></script>
-<script src="client/notification-sound.js" defer></script>
+<script src="client/notification-sound.js?v=20261213a" defer></script>
 <script src="client/sound-haptic.js" defer></script>
-<script src="client/notif-refresh.js?v=20261208b" defer></script>
-<script src="client/web-push-client.js?v=20261208b" defer></script>
+<script src="client/notif-refresh.js?v=20261213a" defer></script>
+<script src="client/web-push-client.js?v=20261213a" defer></script>
 <script>
 
 // ================= الأقسام الأساسية المثبتة =================
@@ -14801,22 +14801,68 @@ window.setupAPKNotifications = async function() {
   try {
     var P = window.Capacitor.Plugins.PushNotifications;
     if (!P) return;
+
+    // نسجّل المستمعين قبل register حتى لا يضيع التوكن أو أول إشعار
+    P.addListener('registration', function(token) {
+      window.FCM_TOKEN = token.value;
+      try { localStorage.setItem('chizen_fcm_token', token.value); } catch(e) {}
+      if (window.saveFcmToken) window.saveFcmToken();
+    });
+    P.addListener('registrationError', function(err) {
+      console.log('APK Push reg error:', err);
+    });
+    P.addListener('pushNotificationReceived', function(n) {
+      try {
+        var typ = String((n && n.data && n.data.type) || '');
+        if (window.ChizenSound) {
+          if (/order|payment|shipping|delivery|booking/.test(typ)) window.ChizenSound.playOrder();
+          else window.ChizenSound.play();
+        } else if (window.playChizenSound) {
+          window.playChizenSound();
+        }
+      } catch(e) {}
+      if (window.toast) window.toast((n && n.title) || 'CHIZEN', 'suc');
+      if (window.updateBadges) setTimeout(window.updateBadges, 250);
+      try { document.dispatchEvent(new CustomEvent('chizen:push', { detail: n })); } catch(e) {}
+    });
+    P.addListener('pushNotificationActionPerformed', function(action) {
+      var d = (action && action.notification && action.notification.data) || {};
+      try {
+        if (!window.APP) return;
+        if (/order|payment|shipping|delivery/.test(String(d.type || ''))) window.APP.goTab('orders');
+        else window.APP.goTab('notifications');
+      } catch(e) {}
+    });
+
     var perm = await P.checkPermissions();
     if (perm.receive !== 'granted') perm = await P.requestPermissions();
     if (perm.receive !== 'granted') return;
     await P.register();
-    P.addListener('registration', function(token) {
-      window.FCM_TOKEN = token.value;
-      if (window.saveFcmToken) window.saveFcmToken();
-    });
-    P.addListener('pushNotificationReceived', function(n) {
-      if (window.toast) window.toast(n.title, 'suc');
-    });
-    P.addListener('pushNotificationActionPerformed', function() {
-      if (window.APP) window.APP.goTab('notifications');
-    });
+    if (!window.FCM_TOKEN) {
+      try {
+        var cached = localStorage.getItem('chizen_fcm_token');
+        if (cached) window.FCM_TOKEN = cached;
+      } catch(e) {}
+    }
+    if (window.FCM_TOKEN && window.saveFcmToken) window.saveFcmToken();
   } catch(e) { console.log('APK Push error:', e); }
 };
+
+// عند عودة التطبيق من الخلفية: تحديث الشارات والإشعارات فوراً
+(function() {
+  function refreshOnReturn() {
+    if (window.updateBadges) { try { window.updateBadges(); } catch(e) {} }
+    try { document.dispatchEvent(new CustomEvent('chizen:resume')); } catch(e) {}
+  }
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+      window.Capacitor.Plugins.App.addListener('resume', function() { setTimeout(refreshOnReturn, 150); });
+    }
+  } catch(e) {}
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) refreshOnReturn();
+  });
+})();
 
 // ═══ [WEB NOTIFICATIONS] ═══
 window.setupWebNotifications = async function() {

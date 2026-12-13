@@ -86,3 +86,13 @@ jobs:
               sleep 5
             done
           fi
+
+      # حارس المستمع الفوري: يعيد تشغيل push-realtime إن توقف
+      - name: Ensure realtime listener is alive
+        if: ${{ always() && github.event.inputs.dry_run != 'true' }}
+        working-directory: tools/push-sender
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node ensure-realtime.js

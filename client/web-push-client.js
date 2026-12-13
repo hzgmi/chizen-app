@@ -160,6 +160,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', function(event) {
     if (event.data && event.data.type === 'PUSH_RECEIVED') {
       window.playChizenSound();
+      if (window.updateBadges) setTimeout(window.updateBadges, 400);
+      try { document.dispatchEvent(new CustomEvent('chizen:push', { detail: event.data })); } catch(e) {}
     }
   });
 }
