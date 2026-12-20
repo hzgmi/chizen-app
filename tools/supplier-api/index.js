@@ -853,6 +853,8 @@ async function handleRpc(data, decoded) {
   switch (op) {
     case 'bootstrap': {
       const suppliers = await loadSuppliers();
+      const r = await getRates();
+      const rates = { sar: r.sar, usd: r.usd };
       if (!ctx.supplier) {
         return {
           linked: false,
@@ -861,6 +863,7 @@ async function handleRpc(data, decoded) {
           uid: ctx.uid,
           email: ctx.email,
           supplier: null,
+          rates: rates,
           supplierOptions: ctx.isAdmin ? suppliers.map(publicSupplier) : suppliers.map((s) => ({ id: s.id, name: s.name })),
         };
       }
@@ -871,6 +874,7 @@ async function handleRpc(data, decoded) {
         uid: ctx.uid,
         email: ctx.email,
         supplier: publicSupplier(ctx.supplier),
+        rates: rates,
         supplierOptions: ctx.isAdmin ? suppliers.map(publicSupplier) : suppliers.map((s) => ({ id: s.id, name: s.name })),
       };
     }
@@ -985,8 +989,44 @@ async function cleanupRequest(ref, data) {
     } catch (_) {}
     return;
   }
-  if ((status === 'done' || status === 'expired') && age > 15 * 60000) {
+  if ((status === 'done' || status === 'expired') && age > 3 * 60000) {
     try { await ref.delete(); } catch (_) {}
+  }
+}
+
+// تنظيف دوري لطلبات RPC القديمة حتى لا تتراكم مستنداتها في مجموعة notifications.
+async function sweepRpcDocs() {
+  try {
+    const snap = await db.collection('notifications').where('type', '==', RPC_TYPE).get();
+    const now = Date.now();
+    let batch = db.batch();
+    let count = 0;
+    for (const doc of snap.docs) {
+      const d = doc.data() || {};
+      const status = String(d.status || '');
+      let drop = false;
+      if (status === 'done' || status === 'expired') {
+        const done = tsToMs(d.completedAt) || tsToMs(d.createdAt);
+        if (!done || now - done > 3 * 60000) drop = true;
+      } else if (status === 'pending') {
+        const created = tsToMs(d.createdAt);
+        if (created && now - created > 5 * 60000) drop = true;
+      } else if (status === 'processing') {
+        const claimed = tsToMs(d.claimedAt) || tsToMs(d.createdAt);
+        if (claimed && now - claimed > 5 * 60000) drop = true;
+      }
+      if (!drop) continue;
+      batch.delete(doc.ref);
+      count++;
+      if (count >= 400) {
+        await batch.commit();
+        batch = db.batch();
+        count = 0;
+      }
+    }
+    if (count > 0) await batch.commit();
+  } catch (e) {
+    log('sweep error:', shortError(e));
   }
 }
 
@@ -1109,13 +1149,14 @@ async function main() {
   }
 
   timers.push(setInterval(() => { pulse(); }, 60000));
+  timers.push(setInterval(() => { sweepRpcDocs(); }, 60000));
+  sweepRpcDocs();
   timers.push(setTimeout(() => { finish('budget'); }, Math.max(60000, budgetMs - 4 * 60000)));
   process.on('SIGTERM', () => finish('sigterm'));
   process.on('SIGINT', () => finish('sigint'));
 
   listener = db.collection('notifications')
     .where('type', '==', RPC_TYPE)
-    .limit(500)
     .onSnapshot((snap) => {
       for (const change of snap.docChanges()) {
         if (change.type === 'removed') continue;
