@@ -1,0 +1,17 @@
+{
+  "name": "chizen-supplier-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CHIZEN Supplier app backend worker (Admin SDK RPC listener over Firestore)",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "check": "node --check index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}
