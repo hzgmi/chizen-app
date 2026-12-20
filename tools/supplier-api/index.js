@@ -356,6 +356,21 @@ function sumMap(m) {
   return total;
 }
 
+// تنظيف متسامح للقيم القديمة المخزنة مسبقاً في المنتجات (قد تحتوي قيماً غير صالحة)
+// حتى لا يمنع منتجٌ قديم تعديل السعر أو الكلفة أو المخزون.
+function cleanLegacyStockMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [rawKey, rawVal] of Object.entries(raw)) {
+    const key = String(rawKey || '').trim().slice(0, 120);
+    if (!key) continue;
+    const n = Number(rawVal);
+    if (rawVal === null || rawVal === undefined || rawVal === '' || !Number.isFinite(n) || n < 0) continue;
+    out[key] = Math.min(100000000, Math.floor(n));
+  }
+  return out;
+}
+
 function sortedEntries(m) {
   return Object.entries(m || {}).sort((a, b) => {
     const an = Number(a[0]);
@@ -522,10 +537,13 @@ async function updateProduct(ctx, payload) {
     // Stock: total, per-size, per-color, or a size×color matrix.
     const hasStockFields = ['stockMode', 'stock', 'sizeStock', 'colorStock', 'variantStock']
       .some((k) => Object.prototype.hasOwnProperty.call(patch, k));
-    let mode = inferMode(old, cleanStockMap(old.sizeStock || {}, 'المقاسات'), cleanStockMap(old.colorStock || {}, 'الألوان'), cleanStockMap(old.variantStock || {}, 'المتغيرات'));
-    let sizeStock = cleanStockMap(old.sizeStock || {}, 'المقاسات');
-    let colorStock = cleanStockMap(old.colorStock || {}, 'الألوان');
-    let variantStock = cleanStockMap(old.variantStock || {}, 'المتغيرات');
+    const legacySizeStock = cleanLegacyStockMap(old.sizeStock);
+    const legacyColorStock = cleanLegacyStockMap(old.colorStock);
+    const legacyVariantStock = cleanLegacyStockMap(old.variantStock);
+    let mode = inferMode(old, legacySizeStock, legacyColorStock, legacyVariantStock);
+    let sizeStock = legacySizeStock;
+    let colorStock = legacyColorStock;
+    let variantStock = legacyVariantStock;
     let totalStock = Number(old.stock) || 0;
 
     if (hasStockFields) {
@@ -911,6 +929,8 @@ async function claimRequest(ref) {
         status: 'expired',
         ok: false,
         error: { code: 'timeout', message: 'انتهت مهلة الطلب قبل المعالجة. حاول مرة أخرى.' },
+        idToken: FieldValue.delete(),
+        payload: FieldValue.delete(),
         completedAt: FieldValue.serverTimestamp(),
         read: true,
       });
@@ -954,6 +974,8 @@ async function processRequest(ref) {
       ok: true,
       result: result === undefined ? null : plain(result),
       error: null,
+      idToken: FieldValue.delete(),
+      payload: FieldValue.delete(),
       completedAt: FieldValue.serverTimestamp(),
       read: true,
       processedBy: 'supplier-api',
@@ -969,6 +991,8 @@ async function processRequest(ref) {
         ok: false,
         result: null,
         error: { code: code, message: message },
+        idToken: FieldValue.delete(),
+        payload: FieldValue.delete(),
         completedAt: FieldValue.serverTimestamp(),
         read: true,
         processedBy: 'supplier-api',
