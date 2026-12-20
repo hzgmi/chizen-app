@@ -52,6 +52,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASSETS_GH_TOKEN: ${{ secrets.ASSETS_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           SUPPLIER_API_MAX_MINUTES: '340'
         run: node index.js

@@ -64,6 +64,12 @@ const ACCESS_REQUESTS = 'supplier_access_requests';
 const LOGIN_EMAIL_DOMAIN = 'supplier.chizen.app';
 const DEFAULT_THRESHOLD = 5;
 const DEFAULT_RATES = { sar: 413, usd: 1600 };
+// أصول الصور: نفس مستودع الصور العام المستخدم في التطبيقات (يُخدَم عبر jsDelivr).
+const ASSETS_REPO = 'hzgmi/chizen-assets-1';
+const ASSETS_BRANCH = 'main';
+const ASSETS_DIR = 'uploads';
+// حد حجم الصورة/الملف (بايت) قبل ترميز Base64 — مستند RPC في Firestore حده ~1MB.
+const MAX_UPLOAD_BYTES = 720000;
 
 function log() {
   console.log.apply(console, ['[supplier-api]'].concat([].slice.call(arguments)));
@@ -302,8 +308,96 @@ function requireLinked(ctx) {
   return ctx.supplier;
 }
 
+async function isBookingsMgr(uid) {
+  try {
+    const [adminSnap, userSnap] = await Promise.all([
+      db.collection('admins').doc(uid).get(),
+      db.collection('users').doc(uid).get(),
+    ]);
+    const ar = adminSnap.exists ? String((adminSnap.data() || {}).role || '').trim() : '';
+    const ur = userSnap.exists ? String((userSnap.data() || {}).role || '').trim() : '';
+    return ar === 'bookings_mgr' || ur === 'bookings_mgr';
+  } catch (e) {
+    log('isBookingsMgr error:', shortError(e));
+    return false;
+  }
+}
+
 function requireAdmin(ctx) {
   if (!ctx.isAdmin) throw new RpcError('permission_denied', 'هذه العملية متاحة لمدير النظام فقط.');
+}
+
+/* ─────────────────────── رفع صور الحجوزات إلى مستودع الأصول ─────────────────────── */
+
+function detectUploadType(buf) {
+  if (buf.length >= 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return { ext: 'jpg', mime: 'image/jpeg' };
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return { ext: 'png', mime: 'image/png' };
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
+  if (buf.length >= 5 && buf.toString('ascii', 0, 5) === '%PDF-') return { ext: 'pdf', mime: 'application/pdf' };
+  return null;
+}
+
+async function uploadBookingImage(ctx, payload) {
+  if (!ctx.isAdmin && !(await isBookingsMgr(ctx.uid))) {
+    throw new RpcError('permission_denied', 'رفع الصور متاح لمدير الحجوزات أو المدير العام فقط.');
+  }
+  const token = String(process.env.ASSETS_GH_TOKEN || '').trim();
+  if (!token) {
+    throw new RpcError('failed-precondition', 'خدمة رفع الصور غير مهيأة على الخادم. تواصل مع مدير النظام.');
+  }
+  const raw = String(payload.dataBase64 || '').trim();
+  if (!raw) throw new RpcError('invalid-argument', 'لم تصل بيانات الصورة.');
+  let buf;
+  try {
+    buf = Buffer.from(raw, 'base64');
+  } catch (_) {
+    throw new RpcError('invalid-argument', 'بيانات الصورة غير صالحة.');
+  }
+  if (!buf.length) throw new RpcError('invalid-argument', 'بيانات الصورة فارغة.');
+  if (buf.length > MAX_UPLOAD_BYTES) {
+    throw new RpcError('invalid-argument', 'حجم الملف أكبر من المسموح. اختر صورة أصغر أو اضغطها.');
+  }
+  const type = detectUploadType(buf);
+  if (!type) {
+    throw new RpcError('invalid-argument', 'صيغة الملف غير مدعومة. المدعوم: JPG أو PNG أو WEBP أو PDF.');
+  }
+  const kindRaw = String(payload.kind || 'banner').toLowerCase();
+  const kind = kindRaw.includes('program') ? 'program' : (kindRaw.includes('ticket') ? 'ticket' : 'banner');
+  const name = Date.now() + '_' + kind + '_' + crypto.randomBytes(4).toString('hex') + '.' + type.ext;
+  let res;
+  try {
+    res = await fetch('https://api.github.com/repos/' + ASSETS_REPO + '/contents/' + ASSETS_DIR + '/' + encodeURIComponent(name), {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'chizen-bookings-api',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: 'upload(' + kind + '): ' + name,
+        content: buf.toString('base64'),
+        branch: ASSETS_BRANCH,
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
+  } catch (e) {
+    log('upload asset fetch error:', shortError(e));
+    throw new RpcError('upload_failed', 'تعذر الاتصال بمستودع الصور. حاول مجدداً.');
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    log('upload asset failed:', res.status, body.slice(0, 200));
+    throw new RpcError('upload_failed', 'تعذر رفع الملف إلى مستودع الصور (' + res.status + '). حاول مجدداً.');
+  }
+  return {
+    url: 'https://cdn.jsdelivr.net/gh/' + ASSETS_REPO + '@' + ASSETS_BRANCH + '/' + ASSETS_DIR + '/' + name,
+    name: name,
+    size: buf.length,
+    mime: type.mime,
+    kind: kind,
+  };
 }
 
 /* ─────────────────────────── products ─────────────────────────── */
@@ -1020,6 +1114,8 @@ async function handleRpc(data, decoded) {
       return await adminApprove(ctx, payload);
     case 'admin_revoke':
       return await adminRevoke(ctx, payload);
+    case 'booking_upload_image':
+      return await uploadBookingImage(ctx, payload);
     default:
       throw new RpcError('unimplemented', 'عملية غير معروفة: ' + op);
   }
