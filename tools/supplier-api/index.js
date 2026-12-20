@@ -59,6 +59,9 @@ const STATE_COLLECTION = 'supplier_api';
 const STATE_DOC = 'state';
 const ACCOUNTS = 'supplier_accounts';
 const ACCESS_REQUESTS = 'supplier_access_requests';
+// نطاق داخلي لتحويل رقم جوال المورد إلى بريد دخول صالح في Firebase Auth.
+// المورد يدخل برقم جواله فقط، والتطبيق يبني نفس البريد محلياً.
+const LOGIN_EMAIL_DOMAIN = 'supplier.chizen.app';
 const DEFAULT_THRESHOLD = 5;
 const DEFAULT_RATES = { sar: 413, usd: 1600 };
 
@@ -125,6 +128,12 @@ function normPhone(v) {
 
 function normText(v) {
   return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+// بريد الدخول المشتق من رقم الجوال (نفس المنطق في تطبيق الموردين).
+function loginEmailForPhone(v) {
+  const p = normPhone(v);
+  return p ? p + '@' + LOGIN_EMAIL_DOMAIN : '';
 }
 
 function normHex(v) {
@@ -268,9 +277,15 @@ async function resolveContext(uid, decoded) {
   if (acct && acct.active !== false && acct.supplierId) {
     supplier = await findSupplier(acct.supplierId);
   }
+  const email = String((decoded && decoded.email) || (acct && acct.email) || '').trim();
+  let phone = String((acct && acct.phone) || '').trim();
+  if (!phone && email.toLowerCase().endsWith('@' + LOGIN_EMAIL_DOMAIN)) {
+    phone = email.slice(0, email.indexOf('@'));
+  }
   return {
     uid: uid,
-    email: String((decoded && decoded.email) || (acct && acct.email) || '').trim(),
+    email: email,
+    phone: phone,
     account: acct,
     supplier: supplier,
     isAdmin: adminFlag,
@@ -689,6 +704,7 @@ async function adminList(ctx) {
     accounts.push({
       uid: doc.id,
       email: email,
+      phone: String(d.phone || ''),
       supplierId: String(d.supplierId || ''),
       supplierName: sup ? sup.name : 'مورد غير معروف',
       active: d.active !== false,
@@ -754,45 +770,134 @@ async function adminCreateAccount(ctx, payload) {
   requireAdmin(ctx);
   const body = payload && typeof payload === 'object' ? payload : {};
   const supplierId = String(body.supplierId || '').trim();
-  const email = String(body.email || '').trim().toLowerCase();
+  const phoneRaw = String(body.phone || '').trim();
+  const emailRaw = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const supplier = await findSupplier(supplierId);
   if (!supplier) throw new RpcError('not-found', 'المورد المحدد غير موجود.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new RpcError('invalid-argument', 'البريد الإلكتروني غير صالح.');
   if (password.length < 6) throw new RpcError('invalid-argument', 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.');
-  let user;
-  try {
-    user = await admin.auth().createUser({
-      email: email,
-      password: password,
-      displayName: supplier.name || undefined,
-      disabled: false,
-    });
-  } catch (e) {
-    if (e && e.code === 'auth/email-already-exists') {
-      throw new RpcError('email_in_use', 'هذا البريد مسجل مسبقاً في Firebase Auth.');
-    }
-    if (e && e.code === 'auth/invalid-password') {
-      throw new RpcError('invalid-argument', 'كلمة المرور ضعيفة جداً.');
-    }
-    throw new RpcError('auth_error', 'تعذر إنشاء الحساب: ' + shortError(e));
+
+  const phone = normPhone(phoneRaw || supplier.phone);
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw);
+  if (!emailValid && phone.length < 6) {
+    throw new RpcError('invalid-argument', 'أدخل رقم جوال صحيحاً للمورد (6 أرقام على الأقل) ليتمكن من الدخول.');
   }
+  const loginEmail = emailValid ? emailRaw : loginEmailForPhone(phone);
+
+  // إن كان للمورد حساب دخول مسبق، حدّث كلمة مروره بدل إنشاء حساب مكرر.
+  let existingUid = '';
   try {
-    await db.collection(ACCOUNTS).doc(user.uid).set({
-      uid: user.uid,
+    const snap = await db.collection(ACCOUNTS).where('supplierId', '==', supplier.id).limit(1).get();
+    if (!snap.empty) existingUid = snap.docs[0].id;
+  } catch (e) {
+    log('account lookup by supplier failed:', shortError(e));
+  }
+
+  let uid = '';
+  let created = false;
+  let finalEmail = loginEmail;
+  if (existingUid) {
+    try {
+      const cur = await admin.auth().getUser(existingUid);
+      const patch = {
+        password: password,
+        displayName: supplier.name || undefined,
+        disabled: false,
+      };
+      if (loginEmail && String(cur.email || '').toLowerCase() !== loginEmail) {
+        patch.email = loginEmail;
+      }
+      const u = await admin.auth().updateUser(existingUid, patch);
+      uid = u.uid;
+      finalEmail = String(u.email || loginEmail).trim().toLowerCase();
+    } catch (e) {
+      if (e && e.code === 'auth/user-not-found') {
+        existingUid = '';
+      } else if (e && e.code === 'auth/email-already-exists') {
+        throw new RpcError('email_in_use', 'رقم الجوال مستخدم بحساب آخر. جرّب بريداً إلكترونياً بديلاً.');
+      } else {
+        throw new RpcError('auth_error', 'تعذر تحديث حساب المورد: ' + shortError(e));
+      }
+    }
+  }
+
+  if (!uid) {
+    let found = null;
+    try {
+      found = await admin.auth().getUserByEmail(loginEmail);
+    } catch (_) { /* not found */ }
+    if (found) {
+      const mapSnap = await db.collection(ACCOUNTS).doc(found.uid).get();
+      const mappedSid = mapSnap.exists ? String((mapSnap.data() || {}).supplierId || '') : '';
+      if (mappedSid && mappedSid !== supplier.id) {
+        throw new RpcError('email_in_use', 'رقم الجوال مستخدم بحساب مورد آخر. استخدم رقماً مختلفاً أو بريداً بديلاً.');
+      }
+      const isAdminAccount = (await db.collection('admins').doc(found.uid).get()).exists;
+      if (isAdminAccount) {
+        throw new RpcError('email_in_use', 'رقم الجوال مرتبط بحساب إدارة. استخدم رقماً مختلفاً أو بريداً بديلاً.');
+      }
+      try {
+        const u = await admin.auth().updateUser(found.uid, {
+          password: password,
+          displayName: supplier.name || undefined,
+          disabled: false,
+        });
+        uid = u.uid;
+        finalEmail = String(u.email || loginEmail).trim().toLowerCase();
+      } catch (e) {
+        throw new RpcError('auth_error', 'تعذر تحديث حساب المورد: ' + shortError(e));
+      }
+    } else {
+      try {
+        const u = await admin.auth().createUser({
+          email: loginEmail,
+          password: password,
+          displayName: supplier.name || undefined,
+          disabled: false,
+        });
+        uid = u.uid;
+        finalEmail = String(u.email || loginEmail).trim().toLowerCase();
+        created = true;
+      } catch (e) {
+        if (e && e.code === 'auth/email-already-exists') {
+          throw new RpcError('email_in_use', 'رقم الجوال مستخدم بحساب آخر. جرّب بريداً إلكترونياً بديلاً.');
+        }
+        if (e && e.code === 'auth/invalid-password') {
+          throw new RpcError('invalid-argument', 'كلمة المرور ضعيفة جداً.');
+        }
+        throw new RpcError('auth_error', 'تعذر إنشاء الحساب: ' + shortError(e));
+      }
+    }
+  }
+
+  try {
+    await db.collection(ACCOUNTS).doc(uid).set({
+      uid: uid,
       supplierId: supplier.id,
-      email: email,
+      email: finalEmail,
+      phone: phone,
+      loginEmail: loginEmail,
       active: true,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       createdBy: ctx.uid,
-    });
+    }, { merge: true });
   } catch (e) {
-    // Roll back the auth user so we never leave an unmapped account behind.
-    try { await admin.auth().deleteUser(user.uid); } catch (_) {}
+    if (created) {
+      // Roll back only a brand-new auth user so we never leave an unmapped account behind.
+      try { await admin.auth().deleteUser(uid); } catch (_) {}
+    }
     throw new RpcError('internal', 'تعذر حفظ ربط الحساب: ' + shortError(e));
   }
-  return { uid: user.uid, email: email, supplierId: supplier.id, supplierName: supplier.name };
+  return {
+    uid: uid,
+    email: finalEmail,
+    phone: phone,
+    loginPhone: phone,
+    supplierId: supplier.id,
+    supplierName: supplier.name,
+    created: created,
+  };
 }
 
 async function adminResetPassword(ctx, payload) {
@@ -873,6 +978,7 @@ async function handleRpc(data, decoded) {
       const suppliers = await loadSuppliers();
       const r = await getRates();
       const rates = { sar: r.sar, usd: r.usd };
+      const loginPhone = ctx.phone || (ctx.account ? String(ctx.account.phone || '') : '');
       if (!ctx.supplier) {
         return {
           linked: false,
@@ -880,6 +986,7 @@ async function handleRpc(data, decoded) {
           isAdmin: ctx.isAdmin,
           uid: ctx.uid,
           email: ctx.email,
+          phone: loginPhone,
           supplier: null,
           rates: rates,
           supplierOptions: ctx.isAdmin ? suppliers.map(publicSupplier) : suppliers.map((s) => ({ id: s.id, name: s.name })),
@@ -891,6 +998,7 @@ async function handleRpc(data, decoded) {
         isAdmin: ctx.isAdmin,
         uid: ctx.uid,
         email: ctx.email,
+        phone: loginPhone || String(ctx.supplier.phone || ''),
         supplier: publicSupplier(ctx.supplier),
         rates: rates,
         supplierOptions: ctx.isAdmin ? suppliers.map(publicSupplier) : suppliers.map((s) => ({ id: s.id, name: s.name })),
