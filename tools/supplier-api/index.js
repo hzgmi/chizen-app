@@ -658,6 +658,15 @@ async function updateProduct(ctx, payload) {
       }
     }
 
+    // Per-product cash-on-delivery toggle (not a pricing field).
+    if (Object.prototype.hasOwnProperty.call(patch, 'codEnabled')) {
+      const v = patch.codEnabled;
+      if (typeof v !== 'boolean') {
+        throw new RpcError('invalid-argument', 'قيمة الدفع عند الاستلام غير صالحة.');
+      }
+      update.codEnabled = v;
+    }
+
     let threshold = Number(old.threshold != null ? old.threshold : old.lowStockThreshold);
     if (!Number.isFinite(threshold) || threshold < 0) threshold = DEFAULT_THRESHOLD;
     const hasThreshold = Object.prototype.hasOwnProperty.call(patch, 'threshold');
