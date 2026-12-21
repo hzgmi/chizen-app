@@ -9477,6 +9477,7 @@ html:not([data-theme="light"]) .tvl-form select option {
           </div>
           <div style="text-align:center;font-size:10px;color:var(--chz-sub);margin-bottom:2px;">🔒 مدعوم بتقنية تشفير • CHIZEN SECURE PAY</div>
         </div>
+        <div id="chz-cod-blocked-msg" style="display:none;margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);color:#fca5a5;font-size:12px;font-weight:800;line-height:1.7;text-align:right;"></div>
       </div>
       <div id="bank-section" style="display:block;">
         <!-- ★ تبويبات طريقة الدفع: بنك | محفظة | دولي ★ -->
@@ -9564,7 +9565,6 @@ html:not([data-theme="light"]) .tvl-form select option {
         <img id="receipt-preview-img" style="display:none;max-width:100%;max-height:200px;border-radius:8px;margin-top:8px;">
       </label>
       <input type="file" id="co-receipt" accept="image/*" style="display:none;">
-<input type="file" id="co-id-photo" accept="image/*" style="display:none;">
     </div>
 
     <!-- ═══ زر التأكيد ═══ -->
@@ -11512,21 +11512,86 @@ var APP={
     if (window.APP && APP.toast) APP.toast('✓ تم اختيار ' + cityName, 'suc');
   },
 
+  codBlockedNames:function(){
+    var out = [];
+    var self = this;
+    (this.cart || []).forEach(function(item){
+      var prod = self.getProduct ? self.getProduct(item.id) : null;
+      var codOff = false;
+      if (prod) codOff = (prod.codEnabled === false);
+      else if (item && item.codEnabled === false) codOff = true;
+      if (!codOff) return;
+      var nm = (prod && prod.name) || item.name || ('منتج #' + (item.id || ''));
+      if (out.indexOf(nm) === -1) out.push(nm);
+    });
+    return out;
+  },
+
+  syncCodAvailability:function(){
+    var blocked = this.codBlockedNames ? this.codBlockedNames() : [];
+    var msg = document.getElementById('chz-cod-blocked-msg');
+    if (msg) {
+      if (blocked.length) {
+        msg.style.display = 'block';
+        msg.innerHTML = blocked.map(function(n){
+          var safe = String(n).replace(/[<>&]/g, function(ch){ return ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : '&amp;'; });
+          return '• ' + safe + ': هذا المنتج لا يتوفر له دفع عند الاستلام';
+        }).join('<br>');
+      } else {
+        msg.style.display = 'none';
+        msg.innerHTML = '';
+      }
+    }
+    var codCard = document.getElementById('chz-pay-cod');
+    if (codCard) {
+      if (blocked.length) {
+        codCard.style.opacity = '0.45'; codCard.style.cursor = 'not-allowed';
+        codCard.style.filter = 'grayscale(0.6)'; codCard.style.borderStyle = 'dashed';
+      } else {
+        codCard.style.opacity = '1'; codCard.style.cursor = 'pointer';
+        codCard.style.filter = ''; codCard.style.borderStyle = 'solid';
+      }
+    }
+    if (blocked.length && this.selectedPaymentMethod === 'cod') {
+      this.selectedPaymentMethod = 'bank';
+      var sel = document.getElementById('co-payment-method');
+      if (sel) sel.value = 'bank';
+      var bankSec = document.getElementById('bank-section');
+      if (bankSec) bankSec.style.display = 'block';
+      var codSec = document.getElementById('cod-section');
+      if (codSec) codSec.style.display = 'none';
+    }
+    if (window.chzSyncPayCards) window.chzSyncPayCards(this.selectedPaymentMethod || 'bank');
+    return blocked;
+  },
+
   onPaymentMethodChange:function(sel){
     var method = sel.value;
     var country = window.APP.selectedCountry;
-    if (method === 'cod' && country !== 'ADEN') {
-      // رسالة جميلة
-      if (window.APP && APP.showNiceAlert) {
-        APP.showNiceAlert('الدفع عند الاستلام', 'متاح فقط داخل عدن حالياً. قريباً سيتم تفعيله في مدن ودول أخرى.', 'حسناً');
-      } else if (window.APP && APP.toast) {
-        APP.toast('الدفع عند الاستلام متاح فقط داخل عدن', 'info');
+    if (method === 'cod') {
+      var blockedNames = (APP.codBlockedNames ? APP.codBlockedNames() : []);
+      if (blockedNames.length) {
+        if (window.APP && APP.showNiceAlert) {
+          APP.showNiceAlert('الدفع عند الاستلام', blockedNames.join('، ') + ': هذا المنتج لا يتوفر له دفع عند الاستلام', 'حسناً');
+        } else if (window.APP && APP.toast) {
+          APP.toast('هذا المنتج لا يتوفر له دفع عند الاستلام', 'info');
+        }
+        sel.value = 'bank';
+        method = 'bank';
+      } else if (country !== 'ADEN') {
+        // رسالة جميلة
+        if (window.APP && APP.showNiceAlert) {
+          APP.showNiceAlert('الدفع عند الاستلام', 'متاح فقط داخل عدن حالياً. قريباً سيتم تفعيله في مدن ودول أخرى.', 'حسناً');
+        } else if (window.APP && APP.toast) {
+          APP.toast('الدفع عند الاستلام متاح فقط داخل عدن', 'info');
+        }
+        // إعادة التحديد إلى "تحويل بنكي"
+        sel.value = 'bank';
+        method = 'bank';
       }
-      // إعادة التحديد إلى "تحويل بنكي"
-      sel.value = 'bank';
-      method = 'bank';
     }
     APP.setPaymentMethod(method);
+    if (APP.syncCodAvailability) APP.syncCodAvailability();
   },
 
   switchPayTab:function(tab){
@@ -11543,11 +11608,16 @@ var APP={
   },
 
   setPaymentMethod:function(method){
+    if (method === 'cod' && this.codBlockedNames && this.codBlockedNames().length) method = 'bank';
     window.APP.selectedPaymentMethod = method;
     if (method === 'cod') {
       try { localStorage.setItem('chizen_pay_currency', 'YER'); } catch(e){}
     }
-    // إظهار/إخفاء بنك إذا لزم الأمر
+    // إظهار/إخفاء بنك أو الدفع عند الاستلام
+    var bankSection = document.getElementById('bank-section');
+    if (bankSection) bankSection.style.display = (method === 'bank') ? 'block' : 'none';
+    var codSection = document.getElementById('cod-section');
+    if (codSection) codSection.style.display = (method === 'cod') ? 'block' : 'none';
     var bankList = document.getElementById('bank-list');
     if (bankList) {
       bankList.style.display = (method === 'bank') ? 'flex' : 'none';
@@ -11563,6 +11633,7 @@ var APP={
   },
 
   updateCheckoutTotals:function(){
+    if (this.syncCodAvailability) this.syncCodAvailability();
     var t = this.computeCheckout();
     var coSub = document.getElementById('co-sub');
     var coShip = document.getElementById('co-ship');
@@ -11656,8 +11727,10 @@ var APP={
         codOption.textContent = 'دفع عند الاستلام';
       }
       // إذا كانت المنطقة ليست عدن، نغير القيمة فوراً ونظهر رسالة
-      if (country !== 'ADEN' && paySel.value === 'cod') {
+      if (country !== 'ADEN' && (paySel.value === 'cod' || window.APP.selectedPaymentMethod === 'cod')) {
         paySel.value = 'bank';
+        if (window.APP.setPaymentMethod) APP.setPaymentMethod('bank');
+        if (window.chzSyncPayCards) window.chzSyncPayCards('bank');
         if (window.APP && APP.showNiceAlert) {
           APP.showNiceAlert('الدفع عند الاستلام', 'متاح فقط داخل عدن حالياً. قريباً سيتم تفعيله في مدن ودول أخرى.', 'حسناً');
         } else if (window.APP && APP.toast) {
@@ -12861,7 +12934,8 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       ramPrice: Number(APP.selectedRamExtra) || 0,
       storagePrice: Number(APP.selectedStorageExtra) || 0,
       weightPrice: (APP.selectedWeight && Number(APP.selectedWeight.price)) || 0,
-      brand: _p.brand
+      brand: _p.brand,
+      codEnabled: _p.codEnabled !== false
     };
     if (APP.selectedSize) cartItem.size = APP.selectedSize;
     if (APP.selectedColor) cartItem.color = APP.selectedColor;
@@ -12895,6 +12969,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
           item.price = (window.__chzVariantPriceYER ? window.__chzVariantPriceYER(_prod) : (APP.productYER ? APP.productYER(_prod) : _prod.price));
         }
         item.brand = _prod.brand;
+        item.codEnabled = _prod.codEnabled !== false;
       }
       this.cart.push(item);
     }
@@ -12919,7 +12994,8 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       ramPrice: Number(APP.selectedRamExtra) || 0,
       storagePrice: Number(APP.selectedStorageExtra) || 0,
       weightPrice: (APP.selectedWeight && Number(APP.selectedWeight.price)) || 0,
-      brand: _p.brand
+      brand: _p.brand,
+      codEnabled: _p.codEnabled !== false
     };
     if (APP.selectedSize) cartItem.size = APP.selectedSize;
     if (APP.selectedColor) cartItem.color = APP.selectedColor;
@@ -12942,7 +13018,7 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
       return;
     }
     var ex=null;this.cart.forEach(function(i){if(String(i.id)===String(id))ex=i;});
-    if(ex)ex.qty+=qty;else {
+    if(ex){ex.qty+=qty; var _ep=APP.getProduct(id); if(_ep) ex.codEnabled = _ep.codEnabled !== false;}else {
       var _prod = APP.getProduct(id);
       this.cart.push({
         id: id, qty: qty,
@@ -12952,7 +13028,8 @@ chQty:function(d){this.currentQty=Math.max(1,this.currentQty+d);document.getElem
         supplierName: _prod ? (_prod.supplierName || '') : '',
         supplierPhone: _prod ? (_prod.supplierPhone || '') : '',
         price: _prod ? (APP.productYER ? APP.productYER(_prod) : _prod.price) : 0,
-        brand: _prod ? _prod.brand : ''
+        brand: _prod ? _prod.brand : '',
+        codEnabled: _prod ? _prod.codEnabled !== false : true
       });
     }
     this.saveCart();this.updateCartB();
@@ -13427,179 +13504,6 @@ html+='<div class="tb" data-no-currency-replace>'+cp
   },
   rmCoupon:function(){this.appliedCoupon=null;this.renderCart();},
   
-  showIdVerificationModal: function(total) {
-    var self = this;
-    return new Promise(function(resolve) {
-      var overlay = document.createElement('div');
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:99999999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(6px);overflow-y:auto;';
-      var card = document.createElement('div');
-      card.style.cssText = 'background:linear-gradient(180deg,#1e1533,#0a0825);border:1px solid rgba(155,77,255,0.4);border-radius:24px;padding:24px;max-width:460px;width:100%;color:#fff;font-family:Tajawal,sans-serif;direction:rtl;box-shadow:0 20px 60px rgba(0,0,0,0.5);';
-      card.innerHTML =
-        '<div style="text-align:center;margin-bottom:16px;">' +
-          '<div style="font-size:40px;margin-bottom:8px;">🛡️</div>' +
-          '<h2 style="font-size:18px;font-weight:900;margin:0 0 6px;background:linear-gradient(135deg,#a855f7,#ec4899);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;">توثيق حسابك في CHIZEN</h2>' +
-          '<div style="font-size:11px;color:#10b981;font-weight:800;">آمن — ثقتك تهمنا ❤️</div>' +
-        '</div>' +
-        '<div style="font-size:13px;color:#cbd5e1;line-height:1.7;margin-bottom:16px;text-align:right;">' +
-          'عزيزي العميل،<br><br>' +
-          'نظراً لأن قيمة طلبك تجاوزت الحد المحدد للدفع عند الاستلام، نرجو منك توثيق حسابك برفع صورة واضحة من بطاقة الهوية الشخصية.<br><br>' +
-          'نؤكد لك أن هذه الخطوة تتم لمرة واحدة فقط، ولن نطلب منك إعادة رفع هويتك في طلباتك القادمة بعد إتمام التوثيق.<br><br>' +
-          'نحرص على حماية بياناتك واستخدامها لغرض التحقق من الهوية فقط.' +
-        '</div>' +
-        '<div style="margin-bottom:12px;">' +
-          '<label style="display:block;font-size:12px;font-weight:800;color:#a78bfa;margin-bottom:6px;">نوع الإثبات</label>' +
-          '<select id="idv-type" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(155,77,255,0.3);background:rgba(0,0,0,0.3);color:#fff;font-family:inherit;font-size:13px;">' +
-            '<option value="id_card">بطاقة شخصية</option>' +
-            '<option value="passport">جواز سفر</option>' +
-            '<option value="other">أخرى</option>' +
-          '</select>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">' +
-          '<label style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;background:rgba(0,0,0,0.3);border:2px dashed rgba(155,77,255,0.4);border-radius:12px;cursor:pointer;">' +
-            '<div style="font-size:24px;">🪪</div>' +
-            '<div style="font-size:11px;font-weight:800;color:#a78bfa;">الوجه الأمامي</div>' +
-            '<input type="file" id="idv-front" accept="image/*" style="display:none;">' +
-            '<img id="idv-front-preview" style="display:none;max-width:100%;max-height:80px;border-radius:6px;margin-top:4px;">' +
-          '</label>' +
-          '<label style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;background:rgba(0,0,0,0.3);border:2px dashed rgba(155,77,255,0.4);border-radius:12px;cursor:pointer;">' +
-            '<div style="font-size:24px;">🪪</div>' +
-            '<div style="font-size:11px;font-weight:800;color:#a78bfa;">الوجه الخلفي</div>' +
-            '<input type="file" id="idv-back" accept="image/*" style="display:none;">' +
-            '<img id="idv-back-preview" style="display:none;max-width:100%;max-height:80px;border-radius:6px;margin-top:4px;">' +
-          '</label>' +
-        '</div>' +
-        '<div style="font-size:11px;color:#94a3b8;text-align:center;margin-bottom:14px;">ارفع صورة الهوية الشخصية<br>تأكد من وضوح الصورة وظهور البيانات اللازمة للتحقق.</div>' +
-        '<button id="idv-submit" style="width:100%;padding:14px;border-radius:12px;border:none;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-weight:900;font-size:14px;cursor:pointer;font-family:inherit;">توثيق الهوية الآن</button>' +
-        '<div style="text-align:center;font-size:11px;color:#94a3b8;margin-top:10px;">شكراً لثقتك بـ CHIZEN – تسوق شامل لحياة أجمل</div>' +
-        '<button id="idv-cancel" style="width:100%;padding:10px;border-radius:12px;border:1px solid rgba(155,77,255,0.3);background:transparent;color:#a78bfa;font-weight:800;font-size:12px;cursor:pointer;font-family:inherit;margin-top:8px;">إلغاء</button>';
-      overlay.appendChild(card);
-      document.body.appendChild(overlay);
-
-      // preview handlers
-      function preview(inputId, imgId) {
-        var inp = document.getElementById(inputId);
-        var img = document.getElementById(imgId);
-        if (!inp || !img) return;
-        inp.addEventListener('change', function() {
-          var f = inp.files && inp.files[0];
-          if (!f) return;
-          var url = URL.createObjectURL(f);
-          img.src = url;
-          img.style.display = 'block';
-        });
-      }
-      preview('idv-front', 'idv-front-preview');
-      preview('idv-back', 'idv-back-preview');
-
-      // label click triggers file input
-      var labels = card.querySelectorAll('label');
-      labels.forEach(function(lab) {
-        var inp = lab.querySelector('input[type="file"]');
-        if (inp) lab.addEventListener('click', function(e) { if (e.target !== inp) inp.click(); });
-      });
-
-      document.getElementById('idv-cancel').onclick = function() {
-        overlay.remove();
-        resolve(null);
-      };
-
-      async function chzVerifyIdImage(file, label) {
-        // Real AI verification: reject non-ID images before upload
-        var key = window.__CHZ_GEMINI_KEY || window.GEMINI_KEY || '';
-        if (!key) {
-          try {
-            if (window.FB && FB.db) {
-              var cfg = await FB.db.collection('config').doc('ai').get();
-              if (cfg.exists) key = (cfg.data().geminiKey || cfg.data().key || cfg.data().apiKey || '').trim();
-            }
-          } catch(e) {}
-        }
-        if (!key) return { ok: true, skipped: true }; // no key: allow but stays pending for manual review
-        var b64 = await new Promise(function(res, rej){
-          var r = new FileReader();
-          r.onload = function(){ res(String(r.result).split(',')[1] || ''); };
-          r.onerror = function(){ rej(new Error('read failed')); };
-          r.readAsDataURL(file);
-        });
-        var mime = file.type || 'image/jpeg';
-        var prompt = 'You are an identity-document verification system. Examine the image. Determine if it is a real government-issued identity document (national ID, passport, driver license, residence card) showing a person\'s identity. Reply ONLY with strict JSON: {"is_id":true/false,"confidence":0-1,"reason":"short reason"}. If it is a selfie, random photo, screenshot, object, or unclear/not an ID, is_id must be false.';
-        var body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }] }], generationConfig: { temperature: 0, maxOutputTokens: 120 } };
-        var models = ['gemini-2.5-flash-lite','gemini-2.5-flash','gemini-2.0-flash'];
-        for (var i=0;i<models.length;i++) {
-          try {
-            var resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent?key=' + encodeURIComponent(key), {
-              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-            });
-            if (resp.status === 404) continue;
-            if (!resp.ok) continue;
-            var data = await resp.json();
-            var txt = (((data.candidates||[])[0]||{}).content||{}).parts;
-            txt = Array.isArray(txt) ? txt.map(function(p){return p.text||'';}).join('') : '';
-            var m = txt.match(/\{[\s\S]*\}/);
-            if (!m) continue;
-            var j = JSON.parse(m[0]);
-            var isId = j.is_id === true || j.isId === true;
-            var conf = Number(j.confidence || 0);
-            return { ok: isId && conf >= 0.55, isId: isId, confidence: conf, reason: j.reason || '' };
-          } catch(e) { /* try next model */ }
-        }
-        return { ok: true, skipped: true }; // verification unavailable: allow, manual review
-      }
-
-      document.getElementById('idv-submit').onclick = async function() {
-        var frontFile = document.getElementById('idv-front').files[0];
-        var backFile = document.getElementById('idv-back').files[0];
-        if (!frontFile) { self.toast('⚠️ ارفع صورة الوجه الأمامي', 'info'); return; }
-        var btn = document.getElementById('idv-submit');
-        btn.disabled = true; btn.textContent = '⏳ جاري التحقق من الهوية...';
-        try {
-          var v1 = await chzVerifyIdImage(frontFile, 'front');
-          if (!v1.ok && !v1.skipped) {
-            throw new Error('الصورة الأمامية ليست هوية واضحة. يرجى رفع صورة هوية رسمية صحيحة.');
-          }
-          if (backFile) {
-            btn.textContent = '⏳ جاري التحقق من الوجه الخلفي...';
-            var v2 = await chzVerifyIdImage(backFile, 'back');
-            if (!v2.ok && !v2.skipped) {
-              throw new Error('الصورة الخلفية ليست هوية واضحة. يرجى رفع صورة هوية رسمية صحيحة.');
-            }
-          }
-          btn.textContent = '⏳ جاري الرفع...';
-          var frontUrl = null, backUrl = null;
-          if (frontFile) {
-            var compressed = await window.chizenCompressImage(frontFile);
-            var res = await fetch('https://chizen-uploader.hazimchat.workers.dev', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: compressed });
-            if (res.ok) { var r = await res.json(); if (r.url) frontUrl = r.url; }
-          }
-          if (backFile) {
-            var compressed2 = await window.chizenCompressImage(backFile);
-            var res2 = await fetch('https://chizen-uploader.hazimchat.workers.dev', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: compressed2 });
-            if (res2.ok) { var r2 = await res2.json(); if (r2.url) backUrl = r2.url; }
-          }
-          if (!frontUrl) { throw new Error('فشل رفع الصورة'); }
-          var idType = document.getElementById('idv-type').value;
-          if (window.FB && FB.saveUserProfile) {
-            await FB.saveUserProfile({
-              idFrontUrl: frontUrl,
-              idBackUrl: backUrl,
-              idType: idType,
-              idStatus: 'pending_review',
-              idSubmittedAt: new Date().toISOString(),
-              idAiChecked: true,
-              idAiCheckedAt: new Date().toISOString()
-            });
-          }
-          overlay.remove();
-          self.toast('✅ تم التحقق من الهوية وإرسالها للمراجعة النهائية.', 'suc');
-          if (window.showNiceAlert) self.showNiceAlert('✅ تم الإرسال', 'تم التحقق من الهوية بالذكاء الاصطناعي وإرسالها للمراجعة النهائية من الإدارة.', 'حسناً');
-          resolve({ front: frontUrl, back: backUrl, type: idType });
-        } catch(e) {
-          btn.disabled = false; btn.textContent = 'توثيق الهوية الآن';
-          self.toast('❌ ' + (e.message || 'فشل الرفع'), 'err');
-        }
-      };
-    });
-  },
 
   goCheckout:function(){
     if(!this.cart.length)return;
@@ -13788,8 +13692,16 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     var phone=document.getElementById("co-phone").value.trim();
     if(!name||phone.length<8){releaseOrderBtn();this.showNiceAlert("👤 أكمل بياناتك","الاسم ورقم الهاتف مطلوبان (8 أرقام على الأقل)","","co-name");return;}
 
-    // 3. فحص طريقة الدفع
+    // 3. فحص طريقة الدفع (الدفع عند الاستلام حسب المنتج — بدون توثيق هوية)
     var isCod = (window.APP.selectedPaymentMethod === 'cod');
+    if(isCod){
+      var _codBlockedNames = (this.codBlockedNames ? this.codBlockedNames() : []);
+      if(_codBlockedNames.length){
+        releaseOrderBtn();
+        this.showNiceAlert("💵 الدفع عند الاستلام غير متاح", _codBlockedNames.join("، ") + ": هذا المنتج لا يتوفر له دفع عند الاستلام", "");
+        return;
+      }
+    }
     if(!isCod && !this.selectedBank){releaseOrderBtn();this.showNiceAlert("💳 اختر طريقة الدفع","اختر البنك الذي حوّلت إليه المبلغ","openBanks");return;}
 
     // 4. فحص السند (إجباري فقط للتحويل البنكي)
@@ -13813,33 +13725,6 @@ html+='<div class="tb" data-no-currency-replace>'+cp
     var sub=_t.sub, disc=_t.discount, shipF=_t.ship, total=_t.total;
     var payCur = isCod ? 'YER' : this.getPayCurrency();
     var payAmount = (payCur === 'YER') ? Math.round(total) : (Math.round(this.convertFromYER(total, payCur) * 100) / 100);
-      // ★ COD: ID verification for high-value orders
-      if (isCod) {
-        var codThreshold = APP.codThreshold || 150000;
-        try {
-          if (!APP.codThreshold) {
-            var _cfgDoc = await FB.db.collection("config").doc("cod_settings").get();
-            codThreshold = (_cfgDoc.exists && _cfgDoc.data().threshold) ? Number(_cfgDoc.data().threshold) : 150000;
-            APP.codThreshold = codThreshold;
-          }
-        } catch(e) { codThreshold = 150000; }
-        if (total > codThreshold) {
-          var _profile = null;
-          try { _profile = await FB.getUserProfile(); } catch(e) {}
-          var _idVerified = !!(_profile && _profile.idVerified === true);
-          var _codBlocked = !!(_profile && _profile.codBlocked === true);
-          if (_codBlocked) {
-            releaseOrderBtn();
-            this.showNiceAlert("🚫 الدفع عند الاستلام محظور", "تم حظر الدفع عند الاستلام لحسابك. يرجى التواصل مع الدعم.", "حسناً");
-            return;
-          }
-          if (!_idVerified) {
-            var _idResult = await this.showIdVerificationModal(total);
-            if (!_idResult) { releaseOrderBtn(); return; }
-            window.__codIdPhotoUrl = _idResult.front;
-          }
-        }
-      }
     var catGroups={};
     this.cart.forEach(function(cItem){
       var prod=self.getProduct(cItem.id);
@@ -13866,17 +13751,6 @@ html+='<div class="tb" data-no-currency-replace>'+cp
       catGroups[cat].subtotal+=price*cItem.qty;
     });
     
-      // ★ إذا كان موثقاً: إشعار نجاح (مرة واحدة)
-      if (isCod && total > (APP.codThreshold || 150000)) {
-        try {
-          var _pv = await FB.getUserProfile();
-          if (_pv && _pv.idVerified) {
-            var _shown = false; try { _shown = localStorage.getItem("chizen_id_verified_shown") === "1"; } catch(e) {}
-            if (!_shown) { try { localStorage.setItem("chizen_id_verified_shown", "1"); } catch(e) {} }
-            this.toast("✅ تم توثيق حسابك بنجاح. أصبح بإمكانك استخدام الدفع عند الاستلام للطلبات التي تتجاوز السقف المحدد، وفق شروط الخدمة.", 'suc');
-          }
-        } catch(e) {}
-      }
 
     // 6. زر loading (القفل مُطبّق منذ بداية الضغط — نحدّث النص فقط)
     if(btn){btn.innerHTML="<span style=\"display:inline-block;width:20px;height:20px;border:3px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:chz-spin 0.8s linear infinite\"></span> جاري دفع طلبك...";}
@@ -13929,20 +13803,6 @@ html+='<div class="tb" data-no-currency-replace>'+cp
         if (!receiptUrl) { throw new Error('فشل رفع السند — تحقق من الإنترنت'); }
       }
       
-      // 7b. رفع صورة الهوية (COD > 150000) — اختياري
-      var idPhotoUrl = null;
-      var idPhotoFile2 = document.getElementById("co-id-photo") ? document.getElementById("co-id-photo").files[0] : null;
-      if (idPhotoFile2) {
-        try {
-          var idCompressed = await compressReceipt(idPhotoFile2);
-          var idRes = await fetch(WORKER_URL, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: idCompressed });
-          if (idRes.ok) { var idResult = await idRes.json(); if (idResult.url) idPhotoUrl = idResult.url; }
-        } catch (idErr) { console.warn("[ID photo upload]", idErr && idErr.message); }
-      }
-      // ★ استخدم صورة الهوية المرفوعة من نافذة التوثيق إن وُجدت
-      if (!idPhotoUrl && window.__codIdPhotoUrl) { idPhotoUrl = window.__codIdPhotoUrl; }
-      try { window.__codIdPhotoUrl = null; } catch(e) {}
-
       // 8. بناء الطلب
       // 8. بناء الطلب
       var bankId, bankName;
@@ -13962,7 +13822,7 @@ html+='<div class="tb" data-no-currency-replace>'+cp
         items: JSON.parse(JSON.stringify(this.cart)),
         status: "pending",
         workflowStatus: "awaiting_verification",
-        payment: { status: isCod ? "cod" : "pending", method: isCod ? "cod" : bankName, bankId: bankId, bankName: bankName, currency: payCur, amount: payAmount, amountYER: total, totalYER: total, receiptUrl: receiptUrl, idPhotoUrl: idPhotoUrl, verifiedBy: null, verifiedAt: null, note: "" },
+        payment: { status: isCod ? "cod" : "pending", method: isCod ? "cod" : bankName, bankId: bankId, bankName: bankName, currency: payCur, amount: payAmount, amountYER: total, totalYER: total, receiptUrl: receiptUrl, verifiedBy: null, verifiedAt: null, note: "" },
         categories: {}, allCategoriesConfirmed: false, sentToCustomer: false,
         categoryStatus: {}, categoryNotes: {}, categoryConfirmedBy: {}, categoryConfirmedAt: {}
       };
@@ -18610,29 +18470,9 @@ document.addEventListener('keydown', function(e) {
   }
 
   // ═══ 8) مهلة الجلسة ═══
+  // تبقى الجلسة محفوظة حتى تسجيل الخروج الصريح فقط (بدون خروج تلقائي).
   function setupSessionTimeout() {
-    var S = window.CHIZEN_SETTINGS;
-    if (!S.sessionTimeout || S.sessionTimeout === 0) return;
-    
-    var timeoutMs = S.sessionTimeout * 60 * 1000;
-    var lastActivity = Date.now();
-    
-    ['click', 'touchstart', 'keydown', 'scroll'].forEach(function(evt) {
-      document.addEventListener(evt, function() {
-        lastActivity = Date.now();
-      }, { passive: true });
-    });
-    
-    setInterval(function() {
-      if (Date.now() - lastActivity > timeoutMs) {
-        if (window.FB && FB.currentUser) {
-          console.log('[SETTINGS-ENGINE] session timeout — logging out');
-          try { firebase.auth().signOut(); } catch(e) {}
-          try { localStorage.clear(); } catch(e) {}
-          window.location.reload();
-        }
-      }
-    }, 30000); // فحص كل 30 ثانية
+    return;
   }
 
   // ═══ 9) onSnapshot — تحديث فوري ═══
@@ -27556,26 +27396,41 @@ html[data-theme="light"] .currency-symbol.sym-usd {
 
 <script>
 // ═══ CHIZEN PAY UPGRADE - مزامنة البطاقات مع النظام القديم ═══
-window.chzSelectPay = function(method){
-  var sel = document.getElementById('co-payment-method');
-  if(sel){ sel.value = method; }
-  // نستدعي نفس دالة النظام القديم - لا نعيد اختراع المنطق
-  if(window.APP && APP.onPaymentMethodChange && sel){ APP.onPaymentMethodChange(sel); }
-  // تحديث شكل البطاقات حسب القيمة الفعلية (لأن COD قد يرفض خارج عدن)
-  var real = sel ? sel.value : method;
+window.chzSyncPayCards = function(method){
   var b = document.getElementById('chz-pay-bank');
   var cd = document.getElementById('chz-pay-cod');
   var bc = document.getElementById('chz-pay-bank-check');
   var cc = document.getElementById('chz-pay-cod-check');
   if(!b||!cd) return;
+  var blocked = (window.APP && APP.codBlockedNames) ? APP.codBlockedNames() : [];
+  var real = method || 'bank';
+  if (blocked.length && real === 'cod') real = 'bank';
   var active = '2px solid #ec4899', inactive = '2px solid var(--chz-border)';
   var activeBg = 'linear-gradient(135deg,rgba(236,72,153,0.12),rgba(139,92,246,0.12))', inactiveBg = 'var(--chz-bg2)';
   b.style.border = real==='bank'?active:inactive; b.style.background = real==='bank'?activeBg:inactiveBg;
   cd.style.border = real==='cod'?active:inactive; cd.style.background = real==='cod'?activeBg:inactiveBg;
-  if(bc) bc.textContent = real==='bank'?'✓ مختار':'○ اختر';
-  if(bc) bc.style.color = real==='bank'?'#ec4899':'var(--chz-sub)';
-  if(cc) cc.textContent = real==='cod'?'✓ مختار':'○ اختر';
-  if(cc) cc.style.color = real==='cod'?'#ec4899':'var(--chz-sub)';
+  if(bc){ bc.textContent = real==='bank'?'✓ مختار':'○ اختر'; bc.style.color = real==='bank'?'#ec4899':'var(--chz-sub)'; }
+  if(cc){
+    if(blocked.length){ cc.textContent = 'غير متاح'; cc.style.color = '#f87171'; }
+    else { cc.textContent = real==='cod'?'✓ مختار':'○ اختر'; cc.style.color = real==='cod'?'#ec4899':'var(--chz-sub)'; }
+  }
+};
+window.chzSelectPay = function(method){
+  if (method === 'cod' && window.APP && APP.codBlockedNames) {
+    var blockedNames = APP.codBlockedNames();
+    if (blockedNames.length) {
+      if (APP.showNiceAlert) APP.showNiceAlert('الدفع عند الاستلام', blockedNames.join('، ') + ': هذا المنتج لا يتوفر له دفع عند الاستلام', 'حسناً');
+      else if (APP.toast) APP.toast('هذا المنتج لا يتوفر له دفع عند الاستلام', 'info');
+      method = 'bank';
+    }
+  }
+  var sel = document.getElementById('co-payment-method');
+  if(sel){ sel.value = method; }
+  // نستدعي نفس دالة النظام القديم - لا نعيد اختراع المنطق
+  if(window.APP && APP.onPaymentMethodChange && sel){ APP.onPaymentMethodChange(sel); }
+  // تحديث شكل البطاقات حسب القيمة الفعلية (لأن COD قد يرفض خارج عدن أو حسب المنتج)
+  var real = sel ? sel.value : method;
+  window.chzSyncPayCards(real);
 };
 </script>
 </body>
