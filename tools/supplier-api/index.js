@@ -414,6 +414,30 @@ function ownsProduct(p, supplier) {
   return Boolean(pName && sName && pName === sName);
 }
 
+// «توريد شيزن» فقط هو من يملك تعديل سعر البيع والكلفة في تطبيق الموردين.
+const CHIZEN_SUPPLIER_ID = 'sup_1797707685937';
+const CHIZEN_SUPPLIER_PHONE = '780692117';
+const PRICING_PATCH_KEYS = [
+  'price',
+  'oldPrice',
+  'cost',
+  'costPrice',
+  'priceYER',
+  'priceSAR',
+  'priceUSD',
+  'oldPriceYER',
+  'basePrice',
+  'purchasePrice',
+];
+
+function isChizenSupplier(supplier) {
+  if (!supplier) return false;
+  const name = normText(supplier.name);
+  if (name.includes('شيزن') || name.includes('chizen')) return true;
+  if (String(supplier.id || '').trim() === CHIZEN_SUPPLIER_ID) return true;
+  return normPhone(supplier.phone) === CHIZEN_SUPPLIER_PHONE;
+}
+
 function publicProduct(raw, id) {
   const out = plain(raw) || {};
   out.id = id || out.id || '';
@@ -579,6 +603,9 @@ async function updateProduct(ctx, payload) {
   const patch = body.patch && typeof body.patch === 'object' ? body.patch : {};
   if (!productId) throw new RpcError('invalid-argument', 'معرّف المنتج مفقود.');
   if (!Object.keys(patch).length) throw new RpcError('invalid-argument', 'لا توجد تعديلات للحفظ.');
+  if (!isChizenSupplier(supplier) && PRICING_PATCH_KEYS.some((k) => Object.prototype.hasOwnProperty.call(patch, k))) {
+    throw new RpcError('permission-denied', 'تعديل السعر والكلفة متاح فقط لمورد «توريد شيزن».');
+  }
 
   const ref = db.collection('products').doc(productId);
   const rates = await getRates();
