@@ -16,99 +16,99 @@ if (!admin.apps.length) {
 }
 const db = admin.firestore();
 const ts = (v) => (v && typeof v.toDate === 'function') ? v.toDate().toISOString() : (v || null);
-const normPhone = (v) => {
-  let s = String(v == null ? '' : v).replace(/\D/g, '');
-  if (s.startsWith('00967')) s = s.slice(5);
-  else if (s.startsWith('967') && s.length > 9) s = s.slice(3);
-  if (s.startsWith('0') && s.length > 9) s = s.slice(1);
-  return s;
+const tail = (v) => String(v == null ? '' : v).replace(/\D/g, '').slice(-3);
+const domainOf = (e) => {
+  const s = String(e || '').trim().toLowerCase();
+  const i = s.indexOf('@');
+  return i >= 0 ? s.slice(i + 1) : '';
 };
-const loginEmailForPhone = (v) => { const p = normPhone(v); return p ? p + '@supplier.chizen.app' : ''; };
 const supIdOf = (s) => String(s && (s.id || s.supplierId || s.value) || '').trim();
+const STAFF_ROLES = ['super_admin', 'superadmin', 'cat_manager', 'delivery_mgr', 'accountant', 'bookings_mgr'];
 
 (async () => {
-  const out = {};
+  const out = { generatedAt: new Date().toISOString() };
 
   const stateSnap = await db.collection('supplier_api').doc('state').get();
-  out.workerState = stateSnap.exists ? { ...stateSnap.data(), aliveAt: ts(stateSnap.data().aliveAt), stoppedAt: ts(stateSnap.data().stoppedAt), startedAt: ts(stateSnap.data().startedAt) } : null;
+  out.workerState = stateSnap.exists ? {
+    version: stateSnap.data().version || '',
+    stopped: stateSnap.data().stopped === true,
+    aliveAt: ts(stateSnap.data().aliveAt),
+    startedAt: ts(stateSnap.data().startedAt),
+    stopReason: stateSnap.data().stopReason || '',
+  } : null;
 
-  // config suppliers
   const cfgSnap = await db.collection('config').doc('suppliers').get();
   const list = cfgSnap.exists ? (cfgSnap.data().list || []) : [];
-  out.configSuppliers = list.map((raw) => ({ id: supIdOf(raw), name: raw && raw.name, phone: raw && raw.phone }));
+  out.configSuppliers = list.map((raw) => ({ id: supIdOf(raw), name: raw && raw.name, phoneTail: tail(raw && raw.phone) }));
   out.configSuppliersCount = list.length;
 
-  const supCol = await db.collection('suppliers').get();
-  out.suppliersCollection = supCol.docs.map((d) => ({ docId: d.id, id: d.data().id || '', name: d.data().name || '', phone: d.data().phone || '' }));
-
-  // supplier accounts
   const acctSnap = await db.collection('supplier_accounts').get();
   out.supplierAccounts = [];
   for (const d of acctSnap.docs) {
     const a = d.data() || {};
-    let authInfo = null;
+    let auth = { exists: false };
     try {
       const u = await admin.auth().getUser(d.id);
-      authInfo = { email: u.email || '', phoneNumber: u.phoneNumber || '', disabled: !!u.disabled, displayName: u.displayName || '', lastSignIn: u.metadata && u.metadata.lastSignInTime, created: u.metadata && u.metadata.creationTime, providers: (u.providerData || []).map((p) => p.providerId) };
-    } catch (e) {
-      authInfo = { error: e && e.code ? e.code : String(e) };
-    }
-    const supplierExists = out.configSuppliers.some((s) => s.id === a.supplierId) || out.suppliersCollection.some((s) => s.id === a.supplierId || s.docId === a.supplierId);
-    out.supplierAccounts.push({ uid: d.id, supplierId: a.supplierId || '', active: a.active, phone: a.phone || '', email: a.email || '', loginEmail: a.loginEmail || '', createdAt: ts(a.createdAt), updatedAt: ts(a.updatedAt), supplierFound: supplierExists, auth: authInfo });
+      auth = { exists: true, disabled: !!u.disabled, lastSignIn: u.metadata && u.metadata.lastSignInTime, emailDomain: domainOf(u.email) };
+    } catch (e) { auth = { exists: false, code: e && e.code ? e.code : 'unknown' }; }
+    out.supplierAccounts.push({ uid: d.id, supplierId: a.supplierId || '', active: a.active !== false, phoneTail: tail(a.phone), auth });
   }
 
-  // access requests
-  const reqSnap = await db.collection('supplier_access_requests').limit(30).get();
-  out.accessRequests = reqSnap.docs.map((d) => {
-    const a = d.data() || {};
-    return { uid: d.id, supplierId: a.supplierId || '', phone: a.phone || '', email: a.email || '', status: a.status || '', createdAt: ts(a.createdAt) };
-  });
+  const reqSnap = await db.collection('supplier_access_requests').limit(50).get();
+  out.accessRequests = reqSnap.docs.map((d) => ({ uid: d.id, supplierId: d.data().supplierId || '', status: d.data().status || 'pending' }));
 
-  // auth users with supplier synthetic emails
-  const allUsers = [];
-  let pageToken;
-  do {
-    const res = await admin.auth().listUsers(1000, pageToken);
-    for (const u of res.users) {
-      const em = String(u.email || '').toLowerCase();
-      if (em.endsWith('@supplier.chizen.app') || out.supplierAccounts.some((a) => a.uid === u.uid)) {
-        allUsers.push({ uid: u.uid, email: u.email || '', phoneNumber: u.phoneNumber || '', disabled: !!u.disabled, displayName: u.displayName || '', lastSignIn: u.metadata && u.metadata.lastSignInTime, created: u.metadata && u.metadata.creationTime, providers: (u.providerData || []).map((p) => p.providerId), inSupplierAccounts: out.supplierAccounts.some((a) => a.uid === u.uid) });
-      }
+  // staff users (masked)
+  out.staff = [];
+  const seen = new Set();
+  for (const role of STAFF_ROLES) {
+    const snap = await db.collection('users').where('role', '==', role).get();
+    for (const d of snap.docs) {
+      if (seen.has(d.id)) continue;
+      seen.add(d.id);
+      const u = d.data() || {};
+      let auth = { exists: false };
+      try {
+        const a = await admin.auth().getUser(d.id);
+        auth = { exists: true, disabled: !!a.disabled, lastSignIn: a.metadata && a.metadata.lastSignInTime, emailDomain: domainOf(a.email), phoneTail: tail(a.phoneNumber || u.phone) };
+      } catch (e) { auth = { exists: false, code: e && e.code ? e.code : 'unknown' }; }
+      out.staff.push({ uid: d.id, role, assignedCategory: u.assignedCategory || null, isTemporary: u.isTemporary === true, hasAuth: auth.exists, disabled: auth.disabled === true, lastSignIn: auth.lastSignIn || null, emailDomain: auth.emailDomain || '', phoneTail: auth.phoneTail || '' });
     }
-    pageToken = res.pageToken;
-  } while (pageToken);
-  out.authSupplierUsers = allUsers;
+  }
+  out.staffCount = out.staff.length;
 
-  // check expected login emails from supplier phones in config
-  out.phoneLoginChecks = [];
-  for (const s of out.configSuppliers) {
-    if (!s.phone) continue;
-    const em = loginEmailForPhone(s.phone);
-    if (!em) continue;
-    let found = null;
+  // admins docs (masked)
+  const admSnap = await db.collection('admins').get();
+  out.adminDocs = [];
+  for (const d of admSnap.docs) {
+    const a = d.data() || {};
+    let hasAuth = false;
+    try { await admin.auth().getUser(d.id); hasAuth = true; } catch (_) {}
+    out.adminDocs.push({ uid: d.id, role: a.role || '', assignedCategory: a.assignedCategory || null, hasAuth, inUsers: seen.has(d.id) });
+  }
+  out.adminDocsCount = out.adminDocs.length;
+
+  // aggregate counts only
+  out.roleCounts = {};
+  for (const role of ['customer', 'super_admin', 'superadmin', 'cat_manager', 'delivery_mgr', 'accountant', 'bookings_mgr']) {
     try {
-      const u = await admin.auth().getUserByEmail(em);
-      found = { uid: u.uid, email: u.email || '', disabled: !!u.disabled, lastSignIn: u.metadata && u.metadata.lastSignInTime, inSupplierAccounts: out.supplierAccounts.some((a) => a.uid === u.uid) };
-    } catch (e) {
-      found = { error: e && e.code ? e.code : String(e) };
-    }
-    out.phoneLoginChecks.push({ supplierId: s.id, supplierName: s.name, phoneRaw: s.phone, normalizedPhone: normPhone(s.phone), loginEmail: em, auth: found });
+      const snap = await db.collection('users').where('role', '==', role).limit(5000).get();
+      out.roleCounts[role] = snap.size;
+    } catch (e) { out.roleCounts[role] = -1; }
   }
 
-  // recent supplier rpc notifications
   const rpcSnap = await db.collection('notifications').where('type', '==', 'supplier_rpc').limit(100).get();
-  const rpcs = rpcSnap.docs.map((d) => {
+  out.rpcCount = rpcSnap.size;
+  out.rpcByStatus = {};
+  out.rpcRecent = [];
+  for (const d of rpcSnap.docs) {
     const a = d.data() || {};
-    return { id: d.id, op: a.op || '', status: a.status || '', ok: a.ok, error: a.error || null, userId: a.userId || '', client: a.client || '', createdAt: ts(a.createdAt), claimedAt: ts(a.claimedAt), completedAt: ts(a.completedAt), processedBy: a.processedBy || '' };
+    const st = String(a.status || '');
+    out.rpcByStatus[st] = (out.rpcByStatus[st] || 0) + 1;
+  }
+  out.rpcRecent = rpcSnap.docs.slice(0, 10).map((d) => {
+    const a = d.data() || {};
+    return { id: d.id.slice(-6), op: a.op || '', status: a.status || '', ok: a.ok, code: a.error && a.error.code ? a.error.code : null, createdAt: ts(a.createdAt), completedAt: ts(a.completedAt) };
   });
-  rpcs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  out.rpcRecent = rpcs.slice(0, 25);
-  out.rpcCount = rpcs.length;
-  out.rpcByStatus = rpcs.reduce((m, r) => { m[r.status] = (m[r.status] || 0) + 1; return m; }, {});
-
-  // recent normal supplier notifications? just count
-  const notifSnap = await db.collection('notifications').where('type', '==', 'supplier_stock').limit(5).get();
-  out.recentStockNotifications = notifSnap.docs.map((d) => ({ userId: d.data().userId || '', createdAt: ts(d.data().createdAt) }));
 
   console.log('=====DIAG_JSON_START=====');
   console.log(JSON.stringify(out, null, 2));
