@@ -1,0 +1,32 @@
+name: Onboard Supplier Accounts (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  onboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install firebase-admin
+        working-directory: tools/supplier-api
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Create supplier login accounts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: cheezan-app
+          ONBOARD_PAYLOAD: ${{ secrets.ONBOARD_PAYLOAD }}
+          NODE_PATH: ${{ github.workspace }}/tools/supplier-api/node_modules
+        run: node tools/onboard-accounts.js
