@@ -1294,6 +1294,71 @@ async function sweepRpcDocs() {
   }
 }
 
+// مزامنة دليل الموظفين العام (config/staff_directory) ليتمكن تطبيق المحاسب من
+// عرض جميع الموظفين (بمن فيهم من يوجد في admins فقط) دون قراءة مجموعة admins.
+const STAFF_ROLES = new Set([
+  'super_admin',
+  'superadmin',
+  'cat_manager',
+  'delivery_mgr',
+  'accountant',
+  'bookings_mgr',
+]);
+
+async function syncStaffDirectory() {
+  try {
+    const [usersSnap, adminsSnap] = await Promise.all([
+      withTimeout(db.collection('users').get(), 30000, 'staff-users'),
+      withTimeout(db.collection('admins').get(), 30000, 'staff-admins'),
+    ]);
+    const byUid = new Map();
+    for (const doc of usersSnap.docs) {
+      const d = doc.data() || {};
+      const role = String(d.role || '').trim();
+      if (!STAFF_ROLES.has(role)) continue;
+      byUid.set(doc.id, {
+        uid: doc.id,
+        name: String(d.name || d.displayName || '').trim(),
+        role,
+        assignedCategory: String(d.assignedCategory || '').trim(),
+        active: d.active !== false,
+        phone: String(d.phone || '').trim(),
+      });
+    }
+    for (const doc of adminsSnap.docs) {
+      const d = doc.data() || {};
+      const role = String(d.role || '').trim();
+      if (!STAFF_ROLES.has(role)) continue;
+      const prev = byUid.get(doc.id) || {};
+      const name = String(d.name || '').trim() || String(prev.name || '').trim();
+      const phone = String(d.phone || '').trim() || String(prev.phone || '').trim();
+      const assignedCategory =
+        String(d.assignedCategory || '').trim() || String(prev.assignedCategory || '').trim();
+      byUid.set(doc.id, {
+        uid: doc.id,
+        name,
+        role,
+        assignedCategory,
+        active: d.active === false ? false : prev.active !== false,
+        phone,
+      });
+    }
+    const list = Array.from(byUid.values()).sort((a, b) => {
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+    });
+    await withTimeout(db.collection('config').doc('staff_directory').set({
+      list,
+      count: list.length,
+      source: 'supplier-api',
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true }), 20000, 'staff-directory-write');
+    log('staff directory synced:', list.length);
+  } catch (e) {
+    log('staff directory sync error:', shortError(e));
+  }
+}
+
 /* ─────────────────────────── listener / self-chaining ─────────────────────────── */
 
 function dispatchContinuation(reason) {
@@ -1360,6 +1425,8 @@ async function main() {
   const budgetMinutes = Math.max(5, Number(process.env.SUPPLIER_API_MAX_MINUTES || 340));
   const budgetMs = budgetMinutes * 60000;
 
+  await syncStaffDirectory();
+
   if (!(await acquireLease(runId))) {
     log('another supplier-api worker is alive — exiting');
     return;
@@ -1372,6 +1439,7 @@ async function main() {
   let listener = null;
   let finishing = false;
   const timers = [];
+  timers.push(setInterval(() => { syncStaffDirectory(); }, 10 * 60 * 1000));
 
   async function pulse() {
     try {
