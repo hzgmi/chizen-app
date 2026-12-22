@@ -20,10 +20,8 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: supplier-api-worker
-  cancel-in-progress: false
-
+# لا نستخدم concurrency هنا: القفل الموزّع في Firestore (lease) يضمن عاملاً
+# واحداً فقط، بينما قد تعلق مهمة قديمة وتمنع أي بديل إن استخدمنا concurrency.
 jobs:
   api:
     runs-on: ubuntu-latest
